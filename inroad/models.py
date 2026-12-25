@@ -38,14 +38,14 @@ class Story:
 
 @dataclass
 class CommentIdea:
-    company: str
+    author: str
     topic: str
-    about: str               # what they launched, in plain words
+    about: str               # what the post says, in plain words
     drafts: list[str]
     be_ready: str            # what to know if someone replies
-    source_url: str
-    post_search: str         # LinkedIn search for posts about this launch
-    company_search: str
+    post_url: str            # the exact post
+    age_days: int
+    article: str = ""        # background reading, if there is any
 
 
 @dataclass
@@ -105,8 +105,7 @@ class WrittenStories(BaseModel):
 
 class WrittenComment(BaseModel):
     id: int
-    company: str = Field(min_length=2, max_length=60)
-    topic: str = Field(min_length=3, max_length=80)
+    topic: str = Field(min_length=3, max_length=90)
     about: str = Field(min_length=20)
     drafts: list[str] = Field(min_length=1, max_length=3)
     be_ready: str = ""

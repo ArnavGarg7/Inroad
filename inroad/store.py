@@ -25,7 +25,7 @@ class Store:
 
     def save(self, brief) -> None:
         now = datetime.now(timezone.utc).isoformat()
-        shown = [(s.url, s.headline) for s in brief.stories] + [(c.source_url, c.topic) for c in brief.comments] + [(j.url, j.title) for j in brief.rejected_jobs]
+        shown = [(s.url, s.headline) for s in brief.stories] + [(c.post_url, c.topic) for c in brief.comments] + [(j.url, j.title) for j in brief.rejected_jobs]
         with self.db:
             self.db.executemany("INSERT OR IGNORE INTO seen VALUES (?, ?, ?)", [(clean_url(u), t, now) for u, t in shown])
             self.db.executemany("INSERT OR IGNORE INTO jobs VALUES (?, ?, ?)",

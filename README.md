@@ -2,12 +2,12 @@
 
 **An AI agent that helps a student make inroads into the AI industry.**
 
-Every morning it reads the news and thousands of internship posts, then sends a Windows notification. Click it to open one page with three sections:
+Every morning it reads the news and thousands of internship posts, then sends a Windows notification. Click it to open that day's page, saved as `output/Inroad-YYYY-MM-DD.html`, with three sections:
 
 | Section | What you get |
 |---|---|
 | **News** | What matters in AI and across computer science and engineering, in plain English |
-| **Comment** | Company launches worth commenting on, with drafts and a LinkedIn search for the post |
+| **Comment** | Real LinkedIn posts worth commenting on, with a link to the exact post and drafts written for it |
 | **Apply** | Internships that fit your profile, each with its own one-page resume (PDF and LaTeX) |
 
 It never posts or applies for you. The last click is always yours.
@@ -31,7 +31,7 @@ Without a key you still get news and internships ranked by rules, but no summari
 flowchart LR
     A[AI and computing feeds] --> B[Merge, drop old and seen] --> C{AI picks what to read} --> D[Read the articles]
     D --> E[Write the news]
-    D --> F[Draft comments]
+    P[Web search for public LinkedIn posts] --> F[Pick posts and draft comments]
     G[Internship lists and career pages] --> H[Filter by role, place and season] --> I[Read the postings]
     I --> J{AI checks fit and eligibility} --> K[Tailor a resume from your facts]
     E & F & K --> L{Checks} --> M[One page + notification]
@@ -49,7 +49,7 @@ Settings and sources are in `config.yaml`. The internship lists come from [speed
 
 `private/`, `.env` and `output/` are ignored by Git. The AI provider receives your education, skills, work and projects, never your name, email or phone number. Free API tiers may use what you send to improve their products.
 
-Inroad does not browse, scrape or post on LinkedIn, because LinkedIn's rules don't allow unapproved automation. It only gives you search links to open yourself.
+Inroad does not browse, scrape or post on LinkedIn, because LinkedIn's rules don't allow unapproved automation. It finds public posts through a web search service ([Tavily](https://tavily.com)) and gives you the link to open yourself.
 
 ## Tests
 

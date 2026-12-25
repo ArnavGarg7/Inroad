@@ -1,4 +1,4 @@
-"""Command line: python -m inroad start | brief | schedule"""
+"""Command line: python -m inroad start | brief | posts | schedule"""
 import argparse
 import os
 import sys
@@ -15,6 +15,7 @@ from .jobs import add_jobs
 from .llm import providers_from_env
 from .models import Brief
 from .notify import notify
+from .posts import find_posts
 from .render import to_html
 from .resume import build_resume
 from .schedule import install, remove
@@ -43,6 +44,12 @@ def make_brief(cfg: dict, profile: dict, providers: list, store: Store, out: Pat
     return brief
 
 
+def page_path(out: Path, now: datetime) -> Path:
+    """One page per day. An extra run on the same day gets the time added, so nothing is overwritten."""
+    page = out / f"Inroad-{now:%Y-%m-%d}.html"
+    return page if not page.exists() else out / f"Inroad-{now:%Y-%m-%d-%H%M%S}.html"
+
+
 def run_brief(args) -> int:
     load_env()
     providers = [] if args.no_llm else providers_from_env()
@@ -59,10 +66,8 @@ def run_brief(args) -> int:
             for note in brief.notes:
                 print(f"  - {note}")
             return 1 if brief.sources_ok == 0 else 0
-        html = to_html(brief)
-        page = out / "today.html"
-        page.write_text(html, encoding="utf-8")
-        (out / f"brief-{datetime.now():%Y-%m-%d}.html").write_text(html, encoding="utf-8")
+        page = page_path(out, datetime.now())
+        page.write_text(to_html(brief), encoding="utf-8")
         store.save(brief)  # only after the page is safely written
     finally:
         store.close()
@@ -75,11 +80,21 @@ def run_brief(args) -> int:
     return 0
 
 
+def run_posts() -> int:
+    """A quick check of the LinkedIn post finder. Uses no AI."""
+    load_env()
+    cfg, notes = load_config(), []
+    with httpx.Client(headers=HEADERS, timeout=30, follow_redirects=True) as client:
+        found = find_posts([], cfg["companies"], cfg, set(), client, notes)
+    for p in found:
+        print(f"\n{p.author}, {p.age_days} days ago\n{p.url}\n  {p.text[:140]}...")
+    for n in notes:
+        print(f"\nNote: {n}")
+    return 0 if found else 1
+
+
 def run_unattended(args, attempts=4, wait=300, sleep=time.sleep) -> int:
-    """The scheduled run: once a day, and patient when the internet isn't up yet."""
-    if (ROOT / "output" / f"brief-{datetime.now():%Y-%m-%d}.html").exists():
-        print("Today's brief is already done.")
-        return 0
+    """The scheduled run: patient when the internet isn't up yet."""
     code = 1
     for n in range(attempts):
         code = run_brief(args)
@@ -105,6 +120,7 @@ def main() -> int:
     b.add_argument("--open", action="store_true", help="open it in the browser")
     b.add_argument("--no-llm", action="store_true", help="rank by rules only, no API key needed")
     b.add_argument("--unattended", action="store_true", help="used by the daily schedule")
+    sub.add_parser("posts", help="list the LinkedIn posts it can find right now")
     st = sub.add_parser("start", help="switch the agent on: schedule it, then make the first brief")
     st.add_argument("--at", default="08:00", help="24-hour time, e.g. 08:00")
     s = sub.add_parser("schedule", help="run the brief every day (Windows)")
@@ -113,6 +129,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.cmd == "brief":
         return run_unattended(args) if args.unattended else run_brief(args)
+    if args.cmd == "posts":
+        return run_posts()
     if os.name != "nt":
         print(f"On Mac or Linux, add a cron job that runs: cd {Path(ROOT)} && python -m inroad brief")
         return 1

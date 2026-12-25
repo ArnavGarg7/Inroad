@@ -1,7 +1,7 @@
 # How the daily page is built. Safe to edit.
 stories: 5          # AI stories
 cse_stories: 5      # stories from the rest of computer science and engineering
-comments: 3         # most launches to draft comments for
+comments: 3         # most LinkedIn posts to draft comments for
 jobs: 3             # most internships per day, each with its own resume
 jobs_to_read: 14    # postings opened and compared with your profile
 min_fit: 55         # skip anything the AI scores below this
@@ -9,6 +9,13 @@ window_hours: 48    # ignore anything older than this
 shortlist: 35       # AI headlines the editor sees
 cse_shortlist: 30   # computer science headlines the editor sees
 per_source_cap: 9   # stops one busy feed from filling the shortlist
+
+# Exact LinkedIn posts, found through a web search service
+post_max_age_days: 21   # skip older posts
+posts_to_read: 12       # how many the AI chooses from
+company_searches: 8     # companies searched per day, taking turns through this list
+companies: [OpenAI, Anthropic, Google DeepMind, Hugging Face, Mistral AI, LangChain, NVIDIA, Microsoft, Amazon Web Services, Cloudflare,
+            GitHub, Databricks, Sarvam AI, Postman, Razorpay, Groq]
 
 # type: rss | hackernews | hf_papers | github
 # weight: 1 (background) to 3 (primary source)

@@ -12,7 +12,7 @@ from .models import Item
 
 HEADERS = {"User-Agent": "inroad/0.1 (personal news reader)"}
 AI_WORDS = re.compile(
-    r"\b(ai|a\.i\.|agi|llms?|gpt[\w.-]*|claude|gemini|mistral|llama|qwen[\w.-]*|deepseek|openai|anthropic|"
+    r"\b(ai|a\.i\.|agi|llms?|gpt[\w.-]*|claude|opus|sonnet|codex|copilot|gemini|mistral|llama|qwen[\w.-]*|deepseek|openai|anthropic|"
     r"nvidia|hugging ?face|deepmind|machine learning|deep learning|neural|transformers?|"
     r"chatbots?|agentic|agents?|open[ -](?:source |weights? )?models?|open[ -]weights?|diffusion|inference|language models?|artificial intelligence)\b", re.I)
 
@@ -58,6 +58,8 @@ def _hackernews(client, src):
     r = client.get(src["url"])
     r.raise_for_status()
     for h in r.json()["hits"]:
+        if re.match(r"https?://(www\.|mobile\.)?(twitter|x)\.com/", h.get("url") or ""):
+            continue  # single tweets are opinions, and can't be read without an account
         url = h.get("url") or f"https://news.ycombinator.com/item?id={h['objectID']}"
         yield Item(h.get("title") or "", url, src["name"], _iso(h.get("created_at")),
                    plain(h.get("story_text") or ""), points=h.get("points") or 0)

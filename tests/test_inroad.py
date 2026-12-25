@@ -11,11 +11,12 @@ import pytest
 
 from inroad import jobs, resume
 from inroad.__main__ import make_brief
-from inroad.brief import BANNED, unsupported_numbers
+from inroad.brief import BANNED, match, unsupported_numbers
 from inroad.config import load_config, reader_summary
 from inroad.llm import LLMError, Provider, ask
 from inroad.models import Item, Job, Picks
 from inroad.notify import script, toast_xml
+from inroad.posts import author_of, posted_at
 from inroad.rank import balance, clean_url, merge, shortlist
 from inroad.render import to_html
 from inroad.schedule import task_xml
@@ -24,7 +25,7 @@ from inroad.store import Store
 
 NOW = datetime.now(timezone.utc)
 SEASON = f"Summer {NOW.year + 1}" if NOW.month > 8 else f"Fall {NOW.year}"
-CFG = {"stories": 3, "cse_stories": 2, "cse_shortlist": 9, "comments": 2, "jobs": 2, "jobs_to_read": 5, "min_fit": 55, "window_hours": 48, "shortlist": 20, "per_source_cap": 9,
+CFG = {"companies": ["Lab & Co"], "company_searches": 1, "post_max_age_days": 21, "posts_to_read": 5, "stories": 3, "cse_stories": 2, "cse_shortlist": 9, "comments": 2, "jobs": 2, "jobs_to_read": 5, "min_fit": 55, "window_hours": 48, "shortlist": 20, "per_source_cap": 9,
        "sources": [
            {"name": "Lab", "type": "rss", "weight": 3, "url": "https://lab.test/rss"},
            {"name": "HN", "type": "hackernews", "weight": 2, "ai_only": True, "url": "https://hn.test/api"},
@@ -45,11 +46,18 @@ PROFILE = {
     "projects": [{"name": "Demo", "summary": "Cited search", "stack": ["FastAPI"], "links": {"code": "https://github.com/secret/demo"},
                   "facts": ["Answers questions with cited sources", "Stores vectors in pgvector"]}]}
 P1, P2 = Provider("One", "https://one.test", "m1", "k"), Provider("Two", "https://two.test", "m2", "k")
+def post_url(slug, days):
+    ms = int((NOW - timedelta(days=days)).timestamp() * 1000)
+    return f"https://in.linkedin.com/posts/{slug}-activity-{ms << 22}-AbCd?trk=public"
+
+
+POST_TEXT = ("Orbit 2 is live. Our open model for agents now scores 71 percent on the agent benchmark, and we publish every failed run "
+             "so builders can see where the tools around the model break.")
 DRAFT = "The scoring shows 71 percent on the agent benchmark. How much of that comes from the tools around the model?"
 REPLIES = {
     "You edit": {"news": [0, 99, 0], "comment": [0]},
     "You explain": {"stories": [{"id": 0, "headline": "Lab releases a free model for agents", "what": "Orbit 2 scores 71 percent on an agent benchmark.", "why": "It is open."}]},
-    "You help": {"comments": [{"id": 0, "company": "Lab & Co", "topic": "Orbit 2", "about": "Lab released an open model for agents.", "drafts": [DRAFT, "Great post! Congrats"], "be_ready": "Know what a benchmark is."}]},
+    "You help": {"comments": [{"id": 1, "topic": "Orbit 2 open model for agents", "about": "Lab released an open model for agents.", "drafts": [DRAFT, "Great post! Congrats"], "be_ready": "Know what a benchmark is."}]},
     "You check": {"jobs": [{"id": 0, "fit": 80, "eligible": "yes", "why": "Demo matches."}, {"id": 1, "fit": 90, "eligible": "no", "why": "Needs local work rights."}]},
     "You tailor": {"style": "modern", "projects": ["Demo", "Invented"], "skill_groups": ["ai"], "bullets": [
         {"id": "p0.0", "text": "Built cited question answering using Kubernetes"}, {"id": "p0.1", "text": "Stored vectors in pgvector for search"}]}}
@@ -67,6 +75,8 @@ def table(*rows):
 class Web:
     """Answers requests and records what was sent to the AI."""
 
+    search_status = 200
+
     def __init__(self, llm_status=200, **changes):
         self.replies, self.llm_status, self.prompts = {**REPLIES, **changes}, llm_status, []
 
@@ -79,6 +89,12 @@ class Web:
         if host == "lab.test":
             return httpx.Response(200, headers={"content-type": "text/html"}, text="<article>" + "".join(
                 f"<p>Orbit 2 scores 71 percent on the agent benchmark, says paragraph {'x' * 60}.</p>" for _ in range(6)) + "</article>")
+        if host == "api.tavily.com":
+            return httpx.Response(self.search_status, json={"results": [
+                {"url": post_url("labco_orbit-2-is-live", 4), "title": "Lab & Co’s Post", "content": POST_TEXT},
+                {"url": post_url("labco_old-news", 90), "title": "Lab & Co’s Post", "content": POST_TEXT},
+                {"url": post_url("someone_unrelated", 1), "title": "Someone on LinkedIn: food", "content": "My favourite recipes for winter. " * 6},
+                {"url": "https://www.linkedin.com/in/someone", "title": "A profile", "content": POST_TEXT}]})
         if host == "dev.test":
             return httpx.Response(200, text=rss(
                 ("PostgreSQL gets faster joins", "https://dev.test/pg", NOW - timedelta(hours=2), "Joins are faster."),
@@ -136,7 +152,8 @@ def test_all_three_sections(run, tmp_path):
     assert len(ai) == 3, "topped up after the AI repeated itself and invented an id"
     assert [s.headline for s in brief.stories if s.topic == "cse"] == ["PostgreSQL gets faster joins"], "AI stories and adverts are kept out"
     assert brief.comments[0].drafts == [DRAFT], "the generic draft is dropped"
-    assert "Lab%20%26%20Co%20Orbit%202" in brief.comments[0].post_search
+    c = brief.comments[0]
+    assert c.author == "Lab & Co" and c.age_days == 4 and re.fullmatch(r"https://www\.linkedin\.com/posts/labco_orbit-2-is-live-activity-\d{19}-AbCd", c.post_url)
     assert [j.company for j in brief.jobs] == ["GoodCo"], "closed, PhD-only and ineligible roles are left out"
     html = to_html(brief)
     assert all(f'id="s-{s}"' in html for s in ("news", "comment", "apply")) and brief.jobs[0].resume_pdf in html
@@ -203,6 +220,25 @@ def test_nothing_repeats_but_recent_jobs_stay_on_the_page(run):
 @pytest.mark.parametrize("text", ["Great post, team", "I tried it and loved it", "I've been using this", "Are you hiring?", "Nice #AI", "Congratulations"])
 def test_generic_or_false_comments_are_banned(text):
     assert BANNED.search(text)
+
+
+def test_drafts_are_matched_to_the_post_they_describe():
+    sources = ["Terraform now connects to IBM Concert to show infrastructure risk", "Aurora database cluster groups share one router across clusters"]
+    assert match("The shared router for Aurora clusters could add latency", sources) == 1
+    assert match("A recipe for lemon cake", sources) is None
+
+
+def test_post_dates_and_authors():
+    assert posted_at("https://www.linkedin.com/posts/langchain_excited-activity-7515747815353159681-ugpy").date() == date(2026, 10, 13)
+    assert author_of("https://www.linkedin.com/posts/jane-doe-35139418_x-activity-7515747815353159681-a", "Some headline") == "Jane Doe"
+    assert author_of("u", "Cloudflare on LinkedIn: Introducing lists") == "Cloudflare"
+
+
+def test_search_limit_is_explained_and_costs_nothing_else(run):
+    web = Web()
+    web.search_status = 429
+    brief, _ = run(web)
+    assert not brief.comments and brief.stories and brief.jobs and any("TAVILY_API_KEY" in n for n in brief.notes)
 
 
 def test_job_filters():
@@ -275,6 +311,7 @@ def test_small_helpers():
 
 def test_page_escapes_web_text(run):
     brief, _ = run(Web())
+    assert brief.comments[0].post_url in to_html(brief)
     brief.stories[0].headline = brief.jobs[0].title = brief.comments[0].topic = "<img src=x onerror=alert(1)>"
     assert "<img" not in to_html(brief)
 
@@ -288,15 +325,19 @@ def test_notification_and_schedule_files_are_valid():
         task_xml("25:00", Path("p"), Path("f"))
 
 
-def test_unattended_run_waits_for_the_internet_and_runs_once_a_day(tmp_path, monkeypatch):
+def test_unattended_run_waits_for_the_internet(monkeypatch):
     import inroad.__main__ as cli
     codes, waits = [1, 1, 0], []
-    monkeypatch.setattr(cli, "ROOT", tmp_path)
     monkeypatch.setattr(cli, "run_brief", lambda args: codes.pop(0))
     assert cli.run_unattended(None, sleep=waits.append) == 0 and waits == [300, 300]
-    (tmp_path / "output").mkdir()
-    (tmp_path / "output" / f"brief-{datetime.now():%Y-%m-%d}.html").touch()
-    assert cli.run_unattended(None) == 0  # run_brief would fail: no codes left
+
+
+def test_pages_are_named_by_date_and_never_overwritten(tmp_path):
+    from inroad.__main__ import page_path
+    first = page_path(tmp_path, datetime(2026, 12, 26, 0, 6))
+    assert first.name == "Inroad-2026-12-26.html"
+    first.touch()
+    assert page_path(tmp_path, datetime(2026, 12, 26, 8, 5)).name == "Inroad-2026-12-26-080500.html"
 
 
 def test_shipped_config_names_real_readers():

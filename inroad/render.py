@@ -67,26 +67,30 @@ def _stories(stories: list[Story]) -> str:
         for s in stories)
 
 
+def _ago(days: int) -> str:
+    return "today" if days == 0 else "1 day ago" if days == 1 else f"{days} days ago"
+
+
 def _comments(b: Brief) -> str:
     if not b.comments:
-        return "<p>No launch today was worth a comment. A forced comment does more harm than none.</p>"
-    out = ['<p class="soft">Open the LinkedIn search and pick the company\'s own post. Put the draft in your own words before you post it.</p>']
+        return "<p>No suitable post was found today. The note at the bottom of the page says if something went wrong.</p>"
+    out = ['<p class="soft">Each draft was written for the exact post it links to. Read the post, then put the comment in your own words.</p>']
     for c in b.comments:
         drafts = "".join(f'<div class="draft"><p>{e(d)}</p><button class="btn" data-copy>Copy</button></div>' for d in c.drafts)
         ready = f"<p><b>If they reply:</b> {e(c.be_ready)}</p>" if c.be_ready else ""
-        out.append(f"<article><h2>{e(c.company)}: {e(c.topic)}</h2><p>{e(c.about)}</p>{drafts}{ready}"
-                   f'<div class="actions">{_link(c.post_search, "Find the post on LinkedIn", True)}{_link(c.company_search, "Company on LinkedIn")}'
-                   f'{_link(c.source_url, "Read about it first")}<button class="btn" data-done="{e(c.source_url)}">Mark as posted</button></div></article>')
+        article = _link(c.article, "Background article") if c.article else ""
+        out.append(f'<article><h2>{e(c.topic)}</h2><p class="soft">Post by <b>{e(c.author)}</b>, {_ago(c.age_days)}</p><p>{e(c.about)}</p>{drafts}{ready}'
+                   f'<div class="actions">{_link(c.post_url, "Open the post", True)}{article}'
+                   f'<button class="btn" data-done="{e(c.post_url)}">Mark as posted</button></div></article>')
     return "".join(out)
 
 
 def _job(j: Job) -> str:
-    when = "today" if j.age_days == 0 else "1 day ago" if j.age_days == 1 else f"{j.age_days} days ago"
     facts = "".join(f"<dt>{k}</dt><dd>{e(v)}</dd>" for k, v in (("Why it fits", j.why), ("What you're missing", j.gaps), ("Check first", j.check)) if v)
     pdf = _link(j.resume_pdf, "Resume for this job") if j.resume_pdf else ""
     tex = _link(j.resume_tex, "LaTeX file") if j.resume_tex else ""
     fit = f" · {j.fit}% match" if j.fit else ""
-    return (f'<article><h2>{e(j.title)}</h2><p><b>{e(j.company)}</b>, {e(j.location)}<br><span class="soft">Posted {when}{fit}</span></p><dl>{facts}</dl>'
+    return (f'<article><h2>{e(j.title)}</h2><p><b>{e(j.company)}</b>, {e(j.location)}<br><span class="soft">Posted {_ago(j.age_days)}{fit}</span></p><dl>{facts}</dl>'
             f'<div class="actions">{_link(j.url, "Open application", True)}{pdf}{tex}<button class="btn" data-done="{e(j.url)}">Mark as applied</button></div></article>')
 
 
