@@ -26,7 +26,7 @@ def task_xml(at: str, python: Path, folder: Path) -> str:
     <ExecutionTimeLimit>PT45M</ExecutionTimeLimit>
   </Settings>
   <Actions><Exec><Command>{escape(str(python))}</Command>
-    <Arguments>-m inroad brief --open --unattended</Arguments>
+    <Arguments>-m inroad brief --unattended</Arguments>
     <WorkingDirectory>{escape(str(folder))}</WorkingDirectory></Exec></Actions>
 </Task>"""
 
@@ -38,7 +38,7 @@ def install(at: str) -> int:
         path = Path(tmp) / "task.xml"
         path.write_text(xml, encoding="utf-16")
         code = subprocess.run(["schtasks", "/Create", "/TN", TASK, "/XML", str(path), "/F"]).returncode
-    print(f"Inroad is on. It runs by itself every day at {at}." if code == 0 else "Windows refused to create the task.")
+    print(f"Inroad is on. It runs by itself every day at {at} and sends you a notification." if code == 0 else "Windows refused to create the task.")
     return code
 
 

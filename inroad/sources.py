@@ -16,6 +16,9 @@ AI_WORDS = re.compile(
     r"nvidia|hugging ?face|deepmind|machine learning|deep learning|neural|transformers?|"
     r"chatbots?|agentic|agents?|open[ -](?:source |weights? )?models?|open[ -]weights?|diffusion|inference|language models?|artificial intelligence)\b", re.I)
 
+# Tools for getting round AI safety rules, which often trend on GitHub
+UNWANTED = re.compile(r"\bjail ?break(?:s|er)? (?:prompt|tool|kit|preset)|\buncensored\b|破甲|越狱", re.I)
+
 
 def plain(html: str, limit: int = 600) -> str:
     text = BeautifulSoup(html or "", "html.parser").get_text(" ", strip=True)
@@ -89,7 +92,7 @@ def collect(sources: list[dict], client: httpx.Client) -> tuple[list[Item], list
     def read(src):
         try:
             items = [i for i in READERS[src["type"]](client, src)
-                     if i.title and i.url.startswith(("http://", "https://"))]
+                     if i.title and i.url.startswith(("http://", "https://")) and not UNWANTED.search(f"{i.title} {i.summary}")]
             if src.get("ai_only"):
                 items = [i for i in items if AI_WORDS.search(f"{i.title} {i.summary}")]
             for i in items:

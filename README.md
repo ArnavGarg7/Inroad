@@ -2,14 +2,15 @@
 
 **An AI agent that helps a student make inroads into the AI industry.**
 
-Every morning it scans AI news, decides what is worth reading, reads those articles and writes a short brief. Each story comes with a question worth raising in a comment, so you can join the conversation with something useful to say.
+Every morning it reads the news and thousands of internship posts, then sends a Windows notification. Click it to open one page with three sections:
 
-| Stage | What it does | Status |
-|---|---|---|
-| 1. Daily AI brief | Finds, reads and summarises the stories that matter | Built |
-| 2. Comment coach | You paste a post, it researches the product and drafts thoughtful comments | Planned |
-| 3. Job finder | Matches internships to your profile and builds a tailored LaTeX resume | Planned |
-| 4. Application helper | Fills in the form, then you check it and submit | Planned |
+| Section | What you get |
+|---|---|
+| **News** | The AI stories that matter, in plain English |
+| **Comment** | Company launches worth commenting on, with drafts and a LinkedIn search for the post |
+| **Apply** | Internships that fit your profile, each with its own one-page resume (PDF and LaTeX) |
+
+It never posts or applies for you. The last click is always yours.
 
 ## Start in VS Code
 
@@ -17,36 +18,38 @@ You need Python 3.10 or newer.
 
 1. Open this folder in VS Code.
 2. Copy `.env.example`, name the copy `.env`, and add a free [Gemini](https://aistudio.google.com/) or [Groq](https://console.groq.com/) key.
-3. Press **Ctrl+Shift+B** once. This installs everything, makes the first brief and, on Windows, schedules the agent for 8:00 every day.
+3. Copy `profile.example.yaml` to `private/profile.yaml` and fill in your own details. Resumes are built only from this file.
+4. Press **Ctrl+Shift+B** once. This installs everything, makes the first page and, on Windows, schedules the agent for 8:00 every day.
 
 After that it runs by itself. If the laptop was off at 8:00, it runs when you next log in. To stop it, use **Terminal > Run Task > Switch Inroad off**. If you move the folder, press Ctrl+Shift+B again.
 
-Without a key you still get a brief, ranked by rules and without AI summaries.
+Without a key you still get news and internships ranked by rules, but no summaries, comment drafts or fit checks.
 
-## How the brief is made
+## How it works
 
 ```mermaid
 flowchart LR
-    A[Read 8 sources] --> B[Merge duplicates, drop old and seen]
-    B --> C{AI editor picks what to read}
-    C --> D[Open the articles]
-    D --> E[AI writes the stories]
-    E --> F{Every number in the source?}
-    F -- yes --> G[Brief]
-    F -- no --> H[Use the feed's own summary] --> G
+    A[AI news feeds] --> B[Merge, drop old and seen] --> C{AI picks what to read} --> D[Read the articles]
+    D --> E[Write the news]
+    D --> F[Draft comments]
+    G[Internship lists and career pages] --> H[Filter by role, place and season] --> I[Read the postings]
+    I --> J{AI checks fit and eligibility} --> K[Tailor a resume from your facts]
+    E & F & K --> L{Checks} --> M[One page + notification]
 ```
 
-- **It checks numbers.** If a summary contains a number that isn't in the article, that summary is thrown away and the footer says so. This does not catch every kind of mistake, so open the source before you quote a story.
-- **It keeps going.** A dead feed, a failed AI call or an unreadable article is noted in the footer, and you still get a brief.
-- **It doesn't repeat itself.** Stories already reported are remembered in `output/seen.db`.
+**The checks**
+- A news summary with a number that isn't in the article is replaced by the feed's own text.
+- A comment draft is dropped if it is generic, mentions hiring or claims you used the product.
+- A reworded resume line goes back to your original fact if it adds a new tool, number or boast.
+- These checks don't catch everything, so read before you post or send.
 
-Sources, number of stories and time window are in `config.yaml`.
+Settings and sources are in `config.yaml`. The internship lists come from [speedyapply](https://github.com/speedyapply) and [SimplifyJobs](https://github.com/SimplifyJobs).
 
 ## Your data
 
-`private/`, `.env` and `output/` are ignored by Git. The AI provider receives your headline, interests and project summaries, never your name, email or phone number. Free API tiers may use what you send to improve their products.
+`private/`, `.env` and `output/` are ignored by Git. The AI provider receives your education, skills, work and projects, never your name, email or phone number. Free API tiers may use what you send to improve their products.
 
-Inroad does not browse, scrape or post on LinkedIn, because LinkedIn's rules don't allow unapproved automation.
+Inroad does not browse, scrape or post on LinkedIn, because LinkedIn's rules don't allow unapproved automation. It only gives you search links to open yourself.
 
 ## Tests
 

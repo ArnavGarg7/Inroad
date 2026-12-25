@@ -1,14 +1,20 @@
 # A made-up person, so the project runs for anyone who clones it.
-# Copy to private/profile.yaml and fill in your own details.
+# Copy to private/profile.yaml and fill in your own details. Resumes are only built once you add an email.
 name: Asha Example
 headline: Third-year computer science student who builds search and NLP projects
 targets:
   - {kind: internship, when: now, mode: [remote], where: [anywhere]}
 interests: [retrieval, agents, evaluation]
+education:
+  - {school: Example University, place: "Pune, India", degree: B.Tech in Computer Science, cgpa: 8.5, expected: May 2028}
 skills:
   languages: [Python, SQL]
   ai: [RAG, PyTorch]
+experience: []
 projects:
   - name: PaperTrail
     summary: Search engine for research papers with cited answers
     stack: [FastAPI, PostgreSQL]
+    links: {code: "https://github.com/example/papertrail"}
+    facts:
+      - Indexes papers and answers questions with citations

@@ -4,44 +4,73 @@ import os
 import sys
 import time
 import webbrowser
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
-from .brief import build
+import httpx
+
+from .brief import add_news_and_comments
 from .config import ROOT, load_config, load_env, load_profile
+from .jobs import add_jobs
 from .llm import providers_from_env
-from .render import to_html, to_markdown
+from .models import Brief
+from .notify import notify
+from .render import to_html
+from .resume import build_resume
 from .schedule import install, remove
+from .sources import HEADERS
 from .store import Store
+
+
+def make_brief(cfg: dict, profile: dict, providers: list, store: Store, out: Path, client: httpx.Client) -> Brief:
+    brief = Brief(datetime.now(timezone.utc))
+    seen = store.seen()
+    brief.earlier_jobs = store.recent_jobs()
+    # Each part stands alone, so a problem in one never costs you the others.
+    for name, part in (("news", add_news_and_comments), ("internships", add_jobs)):
+        try:
+            part(brief, cfg, profile, providers, seen, client, log=print)
+        except Exception as exc:  # noqa: BLE001
+            brief.notes.append(f"The {name} part stopped early ({type(exc).__name__}: {str(exc)[:120]})")
+    if profile.get("email"):  # the example profile has no contact details, so it gets no resumes
+        for job in brief.jobs:
+            print(f"  Tailoring a resume for {job.company}...")
+            try:
+                if note := build_resume(job, profile, providers, client, out):
+                    brief.notes.append(note)
+            except Exception as exc:  # noqa: BLE001
+                brief.notes.append(f"No resume for {job.company} ({type(exc).__name__}: {str(exc)[:120]})")
+    return brief
 
 
 def run_brief(args) -> int:
     load_env()
     providers = [] if args.no_llm else providers_from_env()
     if not providers and not args.no_llm:
-        print("No API key found in .env, so this brief is ranked by rules, without AI summaries.")
+        print("No API key found in .env, so there will be no summaries, comment drafts or job matching.")
     out = ROOT / "output"
     out.mkdir(exist_ok=True)
     store = Store(out / "seen.db")
     try:
-        brief = build(load_config(), load_profile(), providers, store, log=print)
-        if not brief.stories:
+        with httpx.Client(headers=HEADERS, timeout=30, follow_redirects=True) as client:
+            brief = make_brief(load_config(), load_profile(), providers, store, out, client)
+        if not (brief.stories or brief.jobs):
             print("Nothing new to report.")
             for note in brief.notes:
                 print(f"  - {note}")
             return 1 if brief.sources_ok == 0 else 0
-        stem = out / f"brief-{datetime.now():%Y-%m-%d}"
-        page = stem.with_suffix(".html")
-        if page.exists():  # a second run today must not erase the first brief
-            stem = out / f"brief-{datetime.now():%Y-%m-%d-%H%M%S}"
-            page = stem.with_suffix(".html")
-        page.write_text(to_html(brief), encoding="utf-8")
-        stem.with_suffix(".md").write_text(to_markdown(brief), encoding="utf-8")
-        store.mark(brief.stories)  # only after the files are safely written
+        html = to_html(brief)
+        page = out / "today.html"
+        page.write_text(html, encoding="utf-8")
+        (out / f"brief-{datetime.now():%Y-%m-%d}.html").write_text(html, encoding="utf-8")
+        store.save(brief)  # only after the page is safely written
     finally:
         store.close()
-    print(f"\n{len(brief.stories)} stories -> {page}")
-    if args.open:
+    counts = f"{len(brief.stories)} news stories, {len(brief.comments)} posts to comment on, {len(brief.jobs)} internships to apply for"
+    print(f"\n{counts}\n{page}")
+    if getattr(args, "unattended", False):
+        notify("Your AI brief is ready", [counts, brief.stories[0].headline if brief.stories else ""], page)
+    elif args.open:
         webbrowser.open(page.as_uri())
     return 0
 
@@ -89,7 +118,7 @@ def main() -> int:
         return 1
     if args.cmd == "start":
         scheduled = install(args.at)
-        first = run_brief(argparse.Namespace(no_llm=False, open=True))
+        first = run_brief(argparse.Namespace(no_llm=False, open=False, unattended=True))
         return scheduled or first
     return remove() if args.remove else install(args.at)
 
