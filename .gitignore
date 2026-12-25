@@ -1,0 +1,10 @@
+# Your data: never goes to GitHub
+.env
+private/
+output/
+*.db
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/

@@ -1,0 +1,14 @@
+# A made-up person, so the project runs for anyone who clones it.
+# Copy to private/profile.yaml and fill in your own details.
+name: Asha Example
+headline: Third-year computer science student who builds search and NLP projects
+targets:
+  - {kind: internship, when: now, mode: [remote], where: [anywhere]}
+interests: [retrieval, agents, evaluation]
+skills:
+  languages: [Python, SQL]
+  ai: [RAG, PyTorch]
+projects:
+  - name: PaperTrail
+    summary: Search engine for research papers with cited answers
+    stack: [FastAPI, PostgreSQL]

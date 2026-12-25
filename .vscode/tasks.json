@@ -1,0 +1,71 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Switch Inroad on",
+      "type": "shell",
+      "command": "python3 -m venv .venv && .venv/bin/python -m pip install -q -r requirements.txt && .venv/bin/python -m inroad start",
+      "windows": {
+        "command": "python -m venv .venv; if ($?) { .venv\\Scripts\\python.exe -m pip install -q -r requirements.txt }; if ($?) { .venv\\Scripts\\python.exe -m inroad start }",
+        "options": {
+          "shell": {
+            "executable": "powershell.exe",
+            "args": [
+              "-NoProfile",
+              "-Command"
+            ]
+          }
+        }
+      },
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Switch Inroad off",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "windows": {
+        "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe"
+      },
+      "args": [
+        "-m",
+        "inroad",
+        "schedule",
+        "--remove"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Extra brief now",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "windows": {
+        "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe"
+      },
+      "args": [
+        "-m",
+        "inroad",
+        "brief",
+        "--open"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Run the tests",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "windows": {
+        "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe"
+      },
+      "args": [
+        "-m",
+        "pytest",
+        "-q"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+# How the daily brief is built. Safe to edit.
+stories: 7          # how many stories to publish
+window_hours: 48    # ignore anything older than this
+shortlist: 45       # how many headlines the AI editor sees
+per_source_cap: 9   # stops one busy feed from filling the shortlist
+
+# type: rss | hackernews | hf_papers | github
+# weight: 1 (background) to 3 (primary source)
+# max: the most stories this source may add to the shortlist
+# max_stories: the most it may have in the finished brief
+# ai_only: true keeps only items that mention AI, for general feeds
+sources:
+  - {name: OpenAI, type: rss, weight: 3, url: "https://openai.com/news/rss.xml"}
+  - {name: Google DeepMind, type: rss, weight: 3, url: "https://deepmind.google/blog/rss.xml"}
+  - {name: Hugging Face blog, type: rss, weight: 2, url: "https://huggingface.co/blog/feed.xml"}
+  - {name: TechCrunch AI, type: rss, weight: 2, url: "https://techcrunch.com/category/artificial-intelligence/feed/"}
+  - {name: Inc42, type: rss, weight: 1, ai_only: true, url: "https://inc42.com/feed/"}
+  - {name: Hacker News, type: hackernews, weight: 2, ai_only: true, url: "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=60"}
+  - {name: Hugging Face papers, type: hf_papers, weight: 2, max_stories: 2, url: "https://huggingface.co/api/daily_papers"}
+  - {name: GitHub, type: github, weight: 1, max: 3, max_stories: 1, url: "https://api.github.com/search/repositories"}
