@@ -46,17 +46,17 @@ def merge(items: list[Item]) -> list[Item]:
     return kept
 
 
-def balance(ordered: list[Item], cfg: dict) -> list[Item]:
+def balance(ordered: list[Item], cfg: dict, limit: int) -> list[Item]:
     """Final choice: keep the order, but limit how many stories each source may have."""
     caps = {s["name"]: s["max_stories"] for s in cfg.get("sources", []) if "max_stories" in s}
     out: list[Item] = []
     count: dict[str, int] = {}
     for i in ordered:
-        if any(i is o for o in out) or count.get(i.source, 0) >= caps.get(i.source, cfg["stories"]):
+        if any(i is o for o in out) or count.get(i.source, 0) >= caps.get(i.source, limit):
             continue
         count[i.source] = count.get(i.source, 0) + 1
         out.append(i)
-    return out[: cfg["stories"]]
+    return out[:limit]
 
 
 def shortlist(items: list[Item], cfg: dict, seen: set[str], now: datetime | None = None) -> list[Item]:
@@ -70,8 +70,10 @@ def shortlist(items: list[Item], cfg: dict, seen: set[str], now: datetime | None
     out: list[Item] = []
     count: dict[str, int] = {}
     caps = {src["name"]: src["max"] for src in cfg.get("sources", []) if "max" in src}
+    room = {"ai": cfg["shortlist"], "cse": cfg["cse_shortlist"]}
     for i in sorted(fresh, key=lambda i: -i.score):
-        if count.get(i.source, 0) < caps.get(i.source, cfg["per_source_cap"]):
+        if room[i.topic] > 0 and count.get(i.source, 0) < caps.get(i.source, cfg["per_source_cap"]):
             count[i.source] = count.get(i.source, 0) + 1
+            room[i.topic] -= 1
             out.append(i)
-    return out[: cfg["shortlist"]]
+    return out

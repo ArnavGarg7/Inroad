@@ -69,7 +69,7 @@ def run_brief(args) -> int:
     counts = f"{len(brief.stories)} news stories, {len(brief.comments)} posts to comment on, {len(brief.jobs)} internships to apply for"
     print(f"\n{counts}\n{page}")
     if getattr(args, "unattended", False):
-        notify("Your AI brief is ready", [counts, brief.stories[0].headline if brief.stories else ""], page)
+        notify("Your daily brief is ready", [counts, brief.stories[0].headline if brief.stories else ""], page)
     elif args.open:
         webbrowser.open(page.as_uri())
     return 0
@@ -101,7 +101,7 @@ def main() -> int:
         sys.stdout = sys.stderr = open(ROOT / "output" / "last-run.log", "w", encoding="utf-8", buffering=1)
     parser = argparse.ArgumentParser(prog="inroad")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    b = sub.add_parser("brief", help="build today's AI brief")
+    b = sub.add_parser("brief", help="build today's page")
     b.add_argument("--open", action="store_true", help="open it in the browser")
     b.add_argument("--no-llm", action="store_true", help="rank by rules only, no API key needed")
     b.add_argument("--unattended", action="store_true", help="used by the daily schedule")

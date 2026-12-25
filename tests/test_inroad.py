@@ -24,13 +24,14 @@ from inroad.store import Store
 
 NOW = datetime.now(timezone.utc)
 SEASON = f"Summer {NOW.year + 1}" if NOW.month > 8 else f"Fall {NOW.year}"
-CFG = {"stories": 3, "comments": 2, "jobs": 2, "jobs_to_read": 5, "min_fit": 55, "window_hours": 48, "shortlist": 20, "per_source_cap": 9,
+CFG = {"stories": 3, "cse_stories": 2, "cse_shortlist": 9, "comments": 2, "jobs": 2, "jobs_to_read": 5, "min_fit": 55, "window_hours": 48, "shortlist": 20, "per_source_cap": 9,
        "sources": [
            {"name": "Lab", "type": "rss", "weight": 3, "url": "https://lab.test/rss"},
            {"name": "HN", "type": "hackernews", "weight": 2, "ai_only": True, "url": "https://hn.test/api"},
            {"name": "Papers", "type": "hf_papers", "weight": 2, "url": "https://papers.test/api"},
            {"name": "GitHub", "type": "github", "weight": 1, "url": "https://gh.test/search"},
-           {"name": "Broken", "type": "rss", "weight": 1, "url": "https://broken.test/rss"}],
+           {"name": "Broken", "type": "rss", "weight": 1, "url": "https://broken.test/rss"},
+           {"name": "Dev", "type": "rss", "weight": 1, "topic": "cse", "url": "https://dev.test/rss"}],
        "job_sources": [{"name": "List", "type": "github_table", "url": "https://list.test/jobs.md"},
                        {"name": "Gone", "type": "ashby", "board": "gone"}]}
 PROFILE = {
@@ -78,6 +79,11 @@ class Web:
         if host == "lab.test":
             return httpx.Response(200, headers={"content-type": "text/html"}, text="<article>" + "".join(
                 f"<p>Orbit 2 scores 71 percent on the agent benchmark, says paragraph {'x' * 60}.</p>" for _ in range(6)) + "</article>")
+        if host == "dev.test":
+            return httpx.Response(200, text=rss(
+                ("PostgreSQL gets faster joins", "https://dev.test/pg", NOW - timedelta(hours=2), "Joins are faster."),
+                ("New LLM coding tool", "https://dev.test/llm", NOW - timedelta(hours=30), "A tool."),
+                ("Buy our router", "https://dev.test/ad", NOW, "Sponsored by RouterCo.")))
         if host == "hn.test":
             row = lambda i, t, u: {"objectID": i, "title": t, "url": u, "points": 400, "created_at": NOW.isoformat()}  # noqa: E731
             return httpx.Response(200, json={"hits": [
@@ -126,12 +132,15 @@ def run(tmp_path, monkeypatch):
 def test_all_three_sections(run, tmp_path):
     brief, _ = run(Web())
     assert brief.stories[0].headline == "Lab releases a free model for agents" and brief.stories[0].read_full and brief.stories[0].also == ["HN"]
-    assert len(brief.stories) == 3, "topped up after the AI repeated itself and invented an id"
+    ai = [s for s in brief.stories if s.topic == "ai"]
+    assert len(ai) == 3, "topped up after the AI repeated itself and invented an id"
+    assert [s.headline for s in brief.stories if s.topic == "cse"] == ["PostgreSQL gets faster joins"], "AI stories and adverts are kept out"
     assert brief.comments[0].drafts == [DRAFT], "the generic draft is dropped"
     assert "Lab%20%26%20Co%20Orbit%202" in brief.comments[0].post_search
     assert [j.company for j in brief.jobs] == ["GoodCo"], "closed, PhD-only and ineligible roles are left out"
     html = to_html(brief)
     assert all(f'id="s-{s}"' in html for s in ("news", "comment", "apply")) and brief.jobs[0].resume_pdf in html
+    assert html.index("<h3>AI</h3>") < html.index("Orbit 2") < html.index("<h3>Computer science and engineering</h3>") < html.index("PostgreSQL")
     assert any("Broken" in n for n in brief.notes) and any("Gone" in n for n in brief.notes)
 
 
@@ -167,7 +176,7 @@ def test_works_without_a_key(run):
 
 def test_ai_failure_still_gives_news(run):
     brief, _ = run(Web(llm_status=401), [P1, P2])
-    assert len(brief.stories) == 3 and not brief.jobs and any("unavailable" in n for n in brief.notes)
+    assert len(brief.stories) == 4 and not brief.jobs and any("unavailable" in n for n in brief.notes)
 
 
 def test_an_invented_number_is_caught(run):
@@ -234,6 +243,14 @@ def test_backup_provider_and_retry():
         ask([P1], "s", "u", Picks, client, sleep=lambda _: None)
 
 
+def test_models_without_a_thinking_setting_still_work():
+    def web(req):
+        if "reasoning_effort" in json.loads(req.content):
+            return httpx.Response(400)
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"news":[2]}'}}]})
+    assert ask([P1], "s", "u", Picks, httpx.Client(transport=httpx.MockTransport(web)))[0].news == [2]
+
+
 def item(title, url="https://a.test/1", source="A", hours=1, **kw):
     return Item(title, url, source, NOW - timedelta(hours=hours), **kw)
 
@@ -246,9 +263,9 @@ def test_duplicates_merge_but_different_versions_do_not():
 def test_no_source_can_take_over():
     many = [item(f"Distinct headline number{n} about topic{n} thing{n}", f"https://a.test/{n}") for n in range(30)]
     assert len(shortlist(many, CFG, set(), NOW)) == 9
-    cfg = {"stories": 3, "sources": [{"name": "GitHub", "max_stories": 1}]}
+    cfg = {"sources": [{"name": "GitHub", "max_stories": 1}]}
     a, b, c, d = (item(f"t{n}", f"https://a.test/{n}", src) for n, src in enumerate(["GitHub", "GitHub", "News", "News"]))
-    assert balance([a, b, c, a, d], cfg) == [a, c, d]
+    assert balance([a, b, c, a, d], cfg, 3) == [a, c, d]
 
 
 def test_small_helpers():

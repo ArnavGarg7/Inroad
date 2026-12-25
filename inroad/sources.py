@@ -16,8 +16,8 @@ AI_WORDS = re.compile(
     r"nvidia|hugging ?face|deepmind|machine learning|deep learning|neural|transformers?|"
     r"chatbots?|agentic|agents?|open[ -](?:source |weights? )?models?|open[ -]weights?|diffusion|inference|language models?|artificial intelligence)\b", re.I)
 
-# Tools for getting round AI safety rules, which often trend on GitHub
-UNWANTED = re.compile(r"\bjail ?break(?:s|er)? (?:prompt|tool|kit|preset)|\buncensored\b|破甲|越狱", re.I)
+# Adverts, and tools for getting round AI safety rules, which often trend on GitHub
+UNWANTED = re.compile(r"\bsponsored (?:by|content|article|post)\b|\bjail ?break(?:s|er)? (?:prompt|tool|kit|preset)|\buncensored\b|破甲|越狱", re.I)
 
 
 def plain(html: str, limit: int = 600) -> str:
@@ -97,6 +97,8 @@ def collect(sources: list[dict], client: httpx.Client) -> tuple[list[Item], list
                 items = [i for i in items if AI_WORDS.search(f"{i.title} {i.summary}")]
             for i in items:
                 i.weight = src.get("weight", 1)
+                # A general feed also carries AI stories, and those belong with the AI news.
+                i.topic = "cse" if src.get("topic") == "cse" and not AI_WORDS.search(i.title) else "ai"
             return items, None
         except Exception as exc:  # noqa: BLE001 - one bad feed must not stop the brief
             return [], f"{src['name']} could not be read ({type(exc).__name__})"

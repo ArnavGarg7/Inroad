@@ -16,6 +16,7 @@ class Item:
     summary: str = ""
     weight: float = 1
     points: int = 0
+    topic: str = "ai"        # "ai" or "cse" (the rest of computer science and engineering)
     all_week: bool = False   # stays eligible beyond the time window
     also: list[str] = field(default_factory=list)  # other sources with the same story
     score: float = 0
@@ -31,6 +32,7 @@ class Story:
     what: str
     why: str = ""
     ai: bool = False
+    topic: str = "ai"
     read_full: bool = False  # False: written from the feed's own blurb
 
 
@@ -86,6 +88,7 @@ class Brief:
 
 class Picks(BaseModel):
     news: list[int]
+    cse: list[int] = []
     comment: list[int] = []
 
 

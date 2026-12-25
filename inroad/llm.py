@@ -32,11 +32,12 @@ def providers_from_env() -> list[Provider]:
 
 
 def _call(p: Provider, messages: list[dict], client: httpx.Client, sleep) -> str:
+    body = {"model": p.model, "messages": messages, "response_format": {"type": "json_object"}, "reasoning_effort": "low"}
     for attempt in range(3):
         try:
             r = client.post(f"{p.base_url}/chat/completions", timeout=90,
                             headers={"Authorization": f"Bearer {p.key}"},
-                            json={"model": p.model, "messages": messages, "response_format": {"type": "json_object"}})
+                            json=body)
         except httpx.HTTPError as exc:
             if attempt == 2 or (attempt == 1 and isinstance(exc, httpx.TimeoutException)):
                 raise LLMError(f"{p.name}: {type(exc).__name__}") from exc
@@ -48,6 +49,8 @@ def _call(p: Provider, messages: list[dict], client: httpx.Client, sleep) -> str
                 return r.json()["choices"][0]["message"]["content"] or ""
             except (ValueError, KeyError, IndexError, TypeError) as exc:
                 raise LLMError(f"{p.name}: unexpected reply") from exc
+        if r.status_code == 400 and body.pop("reasoning_effort", None):
+            continue  # this model has no such setting, so ask again without it
         if r.status_code in (429, 500, 502, 503) and attempt < 2:
             try:
                 wait = float(r.headers.get("retry-after", ""))

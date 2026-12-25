@@ -11,7 +11,7 @@ main{max-width:720px;margin:auto;padding:36px 20px 72px}h1{font-size:30px;line-h
 nav{display:flex;gap:6px;position:sticky;top:0;background:var(--bg);padding:14px 0;margin:14px 0 6px;z-index:1;border-bottom:1px solid var(--line)}
 nav button{flex:1;font:inherit;font-weight:600;padding:10px 6px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
 nav button[aria-selected=true]{background:var(--accent);color:var(--on);border-color:var(--accent)}button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-section{padding-top:14px}section>p.soft{margin:0 0 18px}h2{font-size:21px;line-height:1.35;margin:0 0 8px;overflow-wrap:anywhere}h3{font-size:16px;margin:26px 0 12px}
+section{padding-top:14px}section>p.soft{margin:0 0 18px}h2{font-size:21px;line-height:1.35;margin:0 0 8px;overflow-wrap:anywhere}h3{font-size:18px;margin:26px 0 12px}section>h3:first-child{margin-top:8px}
 article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin:0 0 16px}article p{margin:0 0 10px}article>:last-child{margin-bottom:0}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;align-items:center}.btn{display:inline-block;font:inherit;font-size:15px;font-weight:600;padding:8px 14px;border-radius:8px;border:1px solid var(--accent);color:var(--accent);background:none;text-decoration:none;cursor:pointer}
 .btn.main{background:var(--accent);color:var(--on)}.draft{background:var(--tint);border-radius:10px;padding:14px 16px;margin:0 0 10px}.draft p{margin:0 0 10px}
@@ -54,11 +54,17 @@ def _source(s: Story) -> str:
 def _news(b: Brief) -> str:
     if not b.stories:
         return "<p>No new stories since the last brief.</p>"
+    groups = (("AI", "ai"), ("Computer science and engineering", "cse"))
+    return "".join(f"<h3>{name}</h3>{_stories([s for s in b.stories if s.topic == t])}"
+                   for name, t in groups if any(s.topic == t for s in b.stories))
+
+
+def _stories(stories: list[Story]) -> str:
     return "".join(
         f"<article><h2>{e(s.headline)}</h2>" + (f"<p>{e(s.what)}</p>" if s.what else "")
         + (f"<p><b>Why it matters:</b> {e(s.why)}</p>" if s.why else "")
         + f'<p class="soft">{e(_source(s))} · <a href="{e(s.url)}" target="_blank" rel="noopener noreferrer">Read the full story</a></p></article>'
-        for s in b.stories)
+        for s in stories)
 
 
 def _comments(b: Brief) -> str:

@@ -6,7 +6,7 @@ Every morning it reads the news and thousands of internship posts, then sends a 
 
 | Section | What you get |
 |---|---|
-| **News** | The AI stories that matter, in plain English |
+| **News** | What matters in AI and across computer science and engineering, in plain English |
 | **Comment** | Company launches worth commenting on, with drafts and a LinkedIn search for the post |
 | **Apply** | Internships that fit your profile, each with its own one-page resume (PDF and LaTeX) |
 
@@ -29,7 +29,7 @@ Without a key you still get news and internships ranked by rules, but no summari
 
 ```mermaid
 flowchart LR
-    A[AI news feeds] --> B[Merge, drop old and seen] --> C{AI picks what to read} --> D[Read the articles]
+    A[AI and computing feeds] --> B[Merge, drop old and seen] --> C{AI picks what to read} --> D[Read the articles]
     D --> E[Write the news]
     D --> F[Draft comments]
     G[Internship lists and career pages] --> H[Filter by role, place and season] --> I[Read the postings]

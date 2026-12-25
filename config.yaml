@@ -1,17 +1,20 @@
 # How the daily page is built. Safe to edit.
-stories: 7          # news stories
+stories: 5          # AI stories
+cse_stories: 5      # stories from the rest of computer science and engineering
 comments: 3         # most launches to draft comments for
 jobs: 3             # most internships per day, each with its own resume
 jobs_to_read: 14    # postings opened and compared with your profile
 min_fit: 55         # skip anything the AI scores below this
 window_hours: 48    # ignore anything older than this
-shortlist: 45       # how many headlines the AI editor sees
+shortlist: 35       # AI headlines the editor sees
+cse_shortlist: 30   # computer science headlines the editor sees
 per_source_cap: 9   # stops one busy feed from filling the shortlist
 
 # type: rss | hackernews | hf_papers | github
 # weight: 1 (background) to 3 (primary source)
 # max: the most stories this source may add to the shortlist
 # max_stories: the most it may have in the finished brief
+# topic: cse marks a general computing feed. Its AI stories still go under AI.
 # ai_only: true keeps only items that mention AI, for general feeds
 sources:
   - {name: OpenAI, type: rss, weight: 3, url: "https://openai.com/news/rss.xml"}
@@ -19,9 +22,14 @@ sources:
   - {name: Hugging Face blog, type: rss, weight: 2, url: "https://huggingface.co/blog/feed.xml"}
   - {name: TechCrunch AI, type: rss, weight: 2, url: "https://techcrunch.com/category/artificial-intelligence/feed/"}
   - {name: Inc42, type: rss, weight: 1, ai_only: true, url: "https://inc42.com/feed/"}
-  - {name: Hacker News, type: hackernews, weight: 2, ai_only: true, url: "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=60"}
+  - {name: Hacker News, type: hackernews, weight: 2, topic: cse, max_stories: 2, url: "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=60"}
   - {name: Hugging Face papers, type: hf_papers, weight: 2, max_stories: 2, url: "https://huggingface.co/api/daily_papers"}
   - {name: GitHub, type: github, weight: 1, max: 3, max_stories: 1, url: "https://api.github.com/search/repositories"}
+  - {name: InfoQ, type: rss, weight: 2, topic: cse, max_stories: 2, url: "https://feed.infoq.com/"}
+  - {name: BleepingComputer, type: rss, weight: 2, topic: cse, max_stories: 1, url: "https://www.bleepingcomputer.com/feed/"}
+  - {name: Cloudflare blog, type: rss, weight: 3, topic: cse, max_stories: 1, url: "https://blog.cloudflare.com/rss/"}
+  - {name: GitHub blog, type: rss, weight: 3, topic: cse, max_stories: 1, url: "https://github.blog/feed/"}
+  - {name: IEEE Spectrum, type: rss, weight: 2, topic: cse, max_stories: 1, url: "https://spectrum.ieee.org/feeds/topic/computing.rss"}
 
 # type: github_table | simplify | ashby | greenhouse
 # For a company on Ashby or Greenhouse, board is the name in its careers link,
