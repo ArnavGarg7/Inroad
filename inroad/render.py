@@ -79,8 +79,7 @@ def _comments(b: Brief) -> str:
     for c in b.comments:
         drafts = "".join(f'<div class="draft"><p>{e(d)}</p><button class="btn" data-copy>Copy</button></div>' for d in c.drafts)
         ready = f"<p><b>If they reply:</b> {e(c.be_ready)}</p>" if c.be_ready else ""
-        talk = f"{c.comments} comments when last checked" if c.comments is not None else "comment count not known"
-        out.append(f'<article><h2>{e(c.topic)}</h2><p class="soft"><b>{e(c.author)}</b> · {e(c.tie)} · {_ago(c.age_days)} · {talk}<br>Look for: “{e(c.starts)}...”</p><p>{e(c.about)}</p>{drafts}{ready}'
+        out.append(f'<article><h2>{e(c.topic)}</h2><p class="soft"><b>{e(c.author)}</b> · {e(c.tie)} · {_ago(c.age_days)} · {e(c.talk)}<br>Look for: “{e(c.starts)}...”</p><p>{e(c.about)}</p>{drafts}{ready}'
                    f'<div class="actions">{_link(c.post_url, "Open the post", True)}'
                    f'<button class="btn" data-done="{e(c.post_url)}">Mark as posted</button></div></article>')
     return "".join(out)

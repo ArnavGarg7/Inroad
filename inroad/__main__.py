@@ -16,7 +16,7 @@ from .jobs import add_jobs
 from .llm import providers_from_env
 from .models import Brief
 from .notify import notify
-from .posts import find_posts
+from .posts import RAW, find_posts
 from .render import to_html
 from .resume import build_resume
 from .schedule import install, remove
@@ -63,6 +63,8 @@ def run_brief(args) -> int:
     try:
         with httpx.Client(headers=HEADERS, timeout=30, follow_redirects=True) as client:
             brief = make_brief(load_config(), load_profile(), providers, store, out, client)
+        if RAW:
+            (out / "posts-check.json").write_text(json.dumps(RAW), encoding="utf-8")
         if not (brief.stories or brief.jobs):
             print("Nothing new to report.")
             for note in brief.notes:
@@ -85,23 +87,18 @@ def run_brief(args) -> int:
 def run_posts() -> int:
     """A check of the LinkedIn post finder. Uses no AI. Saves the raw search results for troubleshooting."""
     load_env()
-    cfg, notes, raw = load_config(), [], []
+    cfg, notes = load_config(), []
     out = ROOT / "output"
     out.mkdir(exist_ok=True)
     store = Store(out / "seen.db")
     job_companies = [j.company for j in store.recent_jobs()]
     store.close()
 
-    def keep(response):
-        response.read()
-        raw.append(response.text)
-
-    with httpx.Client(headers=HEADERS, timeout=30, follow_redirects=True, event_hooks={"response": [keep]}) as client:
+    with httpx.Client(headers=HEADERS, timeout=30, follow_redirects=True) as client:
         found = find_posts(job_companies, cfg, set(), client, notes)
-    (out / "posts-check.json").write_text(json.dumps(raw), encoding="utf-8")
+    (out / "posts-check.json").write_text(json.dumps(RAW), encoding="utf-8")
     for p in found:
-        count = "unknown" if p.comments is None else p.comments
-        print(f"\n{p.author} | {p.tie} | {p.age_days} days ago | comments: {count}\n{p.url}\n  {p.text[:140]}...")
+        print(f"\n{p.author} | {p.tie} | {p.age_days} days ago | {p.talk}\n{p.url}\n  {p.text[:140]}...")
     for n in notes:
         print(f"\nNote: {n}")
     return 0 if found else 1

@@ -17,7 +17,7 @@ from inroad.config import load_config, reader_summary
 from inroad.llm import LLMError, Provider, ask
 from inroad.models import Item, Job, Picks
 from inroad.notify import notify
-from inroad.posts import author_of, choose_companies, main_post, posted_at, to_posts
+from inroad.posts import author_of, choose_companies, company_tie, discussion, main_post, posted_at, split_comments, to_posts
 from inroad.rank import balance, clean_url, merge, shortlist
 from inroad.render import to_html
 from inroad.schedule import task_xml
@@ -254,9 +254,25 @@ def test_only_posts_with_a_company_tie_and_a_discussion():
     [staff], _ = kept("Jane Doe", "Engineer at Acme AI | 900 followers")
     assert staff.tie == "Works at Acme AI" and staff.text.startswith("Orbit is live")
     assert kept("Jane Doe", "Chip enthusiast")[1] == {"author has no tie to the company": 1}
-    assert kept("Acme AI", comments="4 0 Comments")[1] == {"too few comments": 1}
-    assert kept("Jane Doe", "Engineer at Acme AI", comments="")[1] == {"comment count unknown": 1}
+    assert kept("Acme AI", comments="4 0 Comments")[1] == {"no sign of enough comments": 1}
+    assert kept("Jane Doe", "Engineer at Acme AI", comments="")[1] == {"no sign of enough comments": 1}
     assert kept("Acme AI", body=text + " We are hiring!")[1] == {"hiring post": 1}
+
+
+@pytest.mark.parametrize("company,author,own", [
+    ("Amazon Web Services", "Amazon Pioneer", False), ("Amazon Web Services", "Amazon Web Services", True), ("Amazon Web Services", "AWS Developers", True),
+    ("Cloudflare", "Cloudflare for Public Sector", True), ("Razorpay", "Razorpay AI Labs", True), ("KLA", "KLA", True),
+    ("GitHub", "GitHub Trending Daily", False), ("JLL", "JLL Income Property Trust", False)])
+def test_lookalike_pages_are_not_the_company(company, author, own):
+    assert bool(company_tie(company, author, "", "")) is own
+
+
+def test_readers_comments_are_not_mistaken_for_the_post():
+    post = "Our module is certified for two new algorithms, so customers can sign software safely today. " * 2 + "Read more: https://x.co/abc"
+    text, seen, more = split_comments(post + " Can it support older verifiers too? TWK3d Very useful. 陳世忠3d Nice. See more comments")
+    assert text == post and seen == 2 and more
+    assert split_comments("We trained it for 3d vision in 5 days.") == ("We trained it for 3d vision in 5 days.", 0, False)
+    assert discussion("", 2, True)[1] == "several comments" and discussion("40 1,204 Comments", 0, False)[0] == 1204
 
 
 def test_companies_from_your_applications_are_searched_first():

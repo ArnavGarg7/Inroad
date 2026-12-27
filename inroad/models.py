@@ -47,7 +47,7 @@ class CommentIdea:
     age_days: int
     starts: str = ""         # words from the post, to recognise it by
     tie: str = ""            # how the author is connected to a company
-    comments: int | None = None
+    talk: str = ""           # how much discussion it has
 
 
 @dataclass

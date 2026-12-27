@@ -45,7 +45,8 @@ posts with little substance. Prefer different companies. For each one you pick r
 - drafts: 2 different comments that reply to THIS post, each 25 to 55 words. The first makes a specific observation about one point
   in the post and what it makes possible or harder. The second weighs a trade-off and ends with one real question for the author.
 - be_ready: 1 or 2 sentences on what the student should understand in case someone replies
-Rules for drafts: sound like a thoughtful student, not marketing. Use everyday words. Name a concrete detail from the post. No "great
+Rules for drafts: respond only to what the author wrote. If readers' comments have slipped in at the end of a post, ignore them. Do not
+start with "you mention" or "your note". Sound like a thoughtful student, not marketing. Use everyday words. Name a concrete detail from the post. No "great
 post", "exciting", "game changer", "congrats", hashtags or emojis. Never mention jobs, internships or hiring. Never claim the student
 has used, tried or tested the product. Mention something the reader has built only if it is truly relevant, at most once overall, and
 describe it exactly as given. Use only facts in the post. {UNTRUSTED}"""
@@ -172,4 +173,4 @@ def _write_comments(brief, posts, cfg, reader, providers, client, log) -> None:
             continue
         done.add(n)
         brief.comments.append(CommentIdea(post.author, w.topic, w.about, good, w.be_ready, post.url, post.age_days,
-                                          " ".join(post.text.split()[:12]), post.tie, post.comments))
+                                          " ".join(post.text.split()[:12]), post.tie, post.talk))
