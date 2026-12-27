@@ -16,7 +16,7 @@ from inroad.config import load_config, reader_summary
 from inroad.llm import LLMError, Provider, ask
 from inroad.models import Item, Job, Picks
 from inroad.notify import notify
-from inroad.posts import author_of, posted_at
+from inroad.posts import author_of, main_post, posted_at, to_posts
 from inroad.rank import balance, clean_url, merge, shortlist
 from inroad.render import to_html
 from inroad.schedule import task_xml
@@ -92,6 +92,7 @@ class Web:
         if host == "api.tavily.com":
             return httpx.Response(self.search_status, json={"results": [
                 {"url": post_url("labco_orbit-2-is-live", 4), "title": "Lab & Co’s Post", "content": POST_TEXT},
+                {"url": post_url("labco_a-very-different-story", 2), "title": "Lab & Co’s Post", "content": f"# Lab & Co’s Post ## More Relevant Posts - {POST_TEXT}"},
                 {"url": post_url("labco_old-news", 90), "title": "Lab & Co’s Post", "content": POST_TEXT},
                 {"url": post_url("someone_unrelated", 1), "title": "Someone on LinkedIn: food", "content": "My favourite recipes for winter. " * 6},
                 {"url": "https://www.linkedin.com/in/someone", "title": "A profile", "content": POST_TEXT}]})
@@ -228,6 +229,20 @@ def test_drafts_are_matched_to_the_post_they_describe():
     assert match("A recipe for lemon cake", sources) is None
 
 
+def test_text_from_other_posts_on_the_page_is_never_used():
+    url = "https://www.linkedin.com/posts/jane_everyone-knows-nvidia-amd-and-tsmc-almost-activity-7538996433643945984-yQr5"
+    other = "Google, Meta and Amazon are building chips. ASML controlled 94% of the market. Everyone uses NVIDIA, AMD and TSMC."
+    mine = "Everyone knows NVIDIA, AMD and TSMC. Almost nobody knows the private companies they're quietly betting on."
+    assert main_post(f"# Jane Doe’s Post ## More Relevant Posts {other}", url) == ""
+    assert main_post(other, url) == "", "a fragment with no heading is caught by the address"
+    page = f"# Jane Doe’s Post\n\nJane Doe\n\nBuilder | 900 followers\n\n{mine}\n\n## More Relevant Posts\n\n{other}"
+    long = mine + " They build links and packaging for other companies' chips, and most people have never heard of them."
+    assert main_post(page.replace(mine, long), url) == long
+    assert main_post("Our cluster groups news. " * 8 + "everyone knows nvidia amd and tsmc almost", url).startswith("Our cluster"), "good text is not cut"
+    [post] = to_posts([{"url": url, "title": "x", "content": other + " " * 9, "raw_content": page.replace(mine, mine + " " + "They build links. " * 5)}], 99999, {"nvidia"}, 1)
+    assert post.author == "Jane Doe" and post.checked and "ASML" not in post.text
+
+
 def test_post_dates_and_authors():
     assert posted_at("https://www.linkedin.com/posts/langchain_excited-activity-7515747815353159681-ugpy").date() == date(2026, 10, 13)
     assert author_of("https://www.linkedin.com/posts/jane-doe-35139418_x-activity-7515747815353159681-a", "Some headline") == "Jane Doe"
@@ -331,7 +346,7 @@ def test_small_helpers():
 
 def test_page_escapes_web_text(run):
     brief, _ = run(Web())
-    assert brief.comments[0].post_url in to_html(brief)
+    assert brief.comments[0].post_url in to_html(brief) and "Look for: “Orbit 2 is live." in to_html(brief)
     brief.stories[0].headline = brief.jobs[0].title = brief.comments[0].topic = "<img src=x onerror=alert(1)>"
     assert "<img" not in to_html(brief)
 

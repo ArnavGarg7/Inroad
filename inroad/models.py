@@ -45,6 +45,7 @@ class CommentIdea:
     be_ready: str            # what to know if someone replies
     post_url: str            # the exact post
     age_days: int
+    starts: str = ""         # words from the post, to recognise it by
     article: str = ""        # background reading, if there is any
 
 

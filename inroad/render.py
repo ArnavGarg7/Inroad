@@ -75,12 +75,12 @@ def _comments(b: Brief) -> str:
     if not b.comments:
         problems = "".join(f"<p>{e(n)}.</p>" for n in b.notes if n.startswith("LinkedIn posts:"))
         return f"<article><h2>No comments to write today</h2>{problems or '<p>None of the posts it found were worth a comment.</p>'}</article>"
-    out = ['<p class="soft">Each draft was written for the exact post it links to. Read the post, then put the comment in your own words.</p>']
+    out = ['<p class="soft">Check that the post you open contains the words shown. Read it, then put the comment in your own words.</p>']
     for c in b.comments:
         drafts = "".join(f'<div class="draft"><p>{e(d)}</p><button class="btn" data-copy>Copy</button></div>' for d in c.drafts)
         ready = f"<p><b>If they reply:</b> {e(c.be_ready)}</p>" if c.be_ready else ""
         article = _link(c.article, "Background article") if c.article else ""
-        out.append(f'<article><h2>{e(c.topic)}</h2><p class="soft">Post by <b>{e(c.author)}</b>, {_ago(c.age_days)}</p><p>{e(c.about)}</p>{drafts}{ready}'
+        out.append(f'<article><h2>{e(c.topic)}</h2><p class="soft">Post by <b>{e(c.author)}</b>, {_ago(c.age_days)}<br>Look for: “{e(c.starts)}...”</p><p>{e(c.about)}</p>{drafts}{ready}'
                    f'<div class="actions">{_link(c.post_url, "Open the post", True)}{article}'
                    f'<button class="btn" data-done="{e(c.post_url)}">Mark as posted</button></div></article>')
     return "".join(out)

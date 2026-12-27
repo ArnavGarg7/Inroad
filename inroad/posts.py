@@ -2,6 +2,9 @@
 
 It asks a web search service (Tavily) for public posts that search engines already know about. Each
 post's address contains an id that says when it was written, so old posts can be skipped.
+
+A LinkedIn page also lists other people's posts under the main one. The address contains the first words
+of the main post, so text that doesn't contain those words is about something else and is thrown away.
 """
 import os
 import re
@@ -15,6 +18,13 @@ POST_ID = re.compile(r"(?:activity|ugcPost|share)[-:](\d{19})")
 GENERIC = {"ai", "labs", "lab", "inc", "the", "web", "services", "google", "technologies"}
 
 
+# Where the main post ends and the rest of the page begins, in the languages LinkedIn pages turn up in
+REST_OF_PAGE = re.compile(
+    r"(?:more relevant posts|más publicaciones|mais publicações|plus de (?:posts|publications)|weitere relevante|meer relevante|altri post|explore content|explore topics)"
+    r"|to view or add a comment|para ver o a[ñg]\w+ un comentario|report this post", re.I)
+PAGE_PARTS = re.compile(r"^\s*#+\s.*?(?:['’]s? Post|Publicaci[óo]n de .*|Feed post|en el feed|no feed|gönderisi)\s*$", re.I | re.M)
+
+
 class SearchLimit(Exception):
     pass
 
@@ -26,6 +36,7 @@ class Post:
     text: str
     age_days: int
     company: str = ""
+    checked: bool = False   # the text is known to belong to this address
     article: str = ""   # address of the news story it is about, if any
 
 
@@ -37,6 +48,26 @@ def posted_at(url: str) -> datetime | None:
 
 def tidy(url: str) -> str:
     return "https://www.linkedin.com" + urlsplit(url).path.rstrip("/")
+
+
+def slug_words(url: str) -> list[str]:
+    m = re.search(r"/posts/[^_/]+_(.+?)-(?:activity|ugcPost|share)-\d", unquote(url))
+    return [w for w in m[1].lower().split("-") if len(w) > 1] if m else []
+
+
+def main_post(page: str, url: str) -> str:
+    """The text of the post this address points to, or "" if the page text is really about other posts."""
+    text = PAGE_PARTS.sub(" ", REST_OF_PAGE.split(page, maxsplit=1)[0])
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)  # links keep their words only
+    text = " ".join(text.replace("#", " ").split())
+    slug, squeezed = slug_words(url), re.sub(r"[^\w]", "", text.lower())
+    if not slug or sum(w in squeezed for w in slug) < 0.8 * len(slug):
+        return ""
+    # Skip the name, job title, followers and age ("5d") that a full page puts before the post.
+    header = re.match(r".{0,400}?\b(?:[\d,.]+[KM]?\+? followers|\d{1,2}(?:h|d|w|mo))\b(?:\s*\d{1,2}(?:h|d|w|mo)\b)?(?:\s*[•·]?\s*Edited)?\s*", text)
+    if header and len(text) - header.end() >= 120:
+        text = text[header.end():]
+    return text
 
 
 def author_of(url: str, title: str) -> str:
@@ -51,7 +82,7 @@ def search(query: str, client, **extra) -> list[dict]:
     key = os.getenv("TAVILY_API_KEY")
     headers = {"Authorization": f"Bearer {key}"} if key else {"X-Tavily-Access-Mode": "keyless"}
     r = client.post("https://api.tavily.com/search", headers=headers, timeout=40,
-                    json={"query": query, "include_domains": ["linkedin.com"], "max_results": 15, **extra})
+                    json={"query": query, "include_domains": ["linkedin.com"], "max_results": 15, "include_raw_content": "markdown", **extra})
     if r.status_code in (401, 403, 429, 432, 433):
         raise SearchLimit("the TAVILY_API_KEY was not accepted" if r.status_code in (401, 403) and key else "the free search limit was reached")
     r.raise_for_status()
@@ -67,9 +98,11 @@ def to_posts(results: list[dict], max_age: int, about: set[str], need: int) -> l
         if not when or not (host == "linkedin.com" or host.endswith(".linkedin.com")):
             continue
         age = (datetime.now(timezone.utc) - when).days
-        text = " ".join((x.get("content") or "").split())
+        page = x.get("raw_content") or ""
+        text = main_post(page, url) or main_post(x.get("content") or "", url)
         if 0 <= age <= max_age and len(text) >= 120 and len(about & words(f"{unquote(url).replace('-', ' ').replace('_', ' ')} {x.get('title', '')} {text}")) >= need:
-            found.append(Post(tidy(url), author_of(url, x.get("title", "")), text[:1500], age))
+            heading = re.search(r"#\s*(.{2,60}?)['’]s? Post\b", f"{page}\n{x.get('content') or ''}")
+            found.append(Post(tidy(url), heading[1].strip() if heading else author_of(url, x.get("title", "")), text[:1500], age, checked=True))
     return found
 
 
@@ -83,6 +116,10 @@ def find_posts(launches: list, companies: list[str], cfg: dict, seen_posts: set[
     posts: dict[str, Post] = {}
     for old in saved:
         p = Post(**old)
+        if not p.checked:  # saved before texts were checked against their address
+            p.text, p.checked = main_post(p.text, p.url), True
+            if len(p.text) < 120:
+                continue
         p.age_days = (datetime.now(timezone.utc) - posted_at(p.url)).days
         if p.age_days <= cfg["post_max_age_days"]:
             posts[p.url] = p

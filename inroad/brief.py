@@ -172,4 +172,5 @@ def _write_comments(brief, posts, cfg, reader, providers, client, log) -> None:
             brief.notes.append(f"Dropped a comment on {post.author}'s post: the drafts were generic or made unsupported claims")
             continue
         done.add(n)
-        brief.comments.append(CommentIdea(post.author, w.topic, w.about, good, w.be_ready, post.url, post.age_days, post.article))
+        brief.comments.append(CommentIdea(post.author, w.topic, w.about, good, w.be_ready, post.url, post.age_days,
+                                          " ".join(post.text.split()[:12]), post.article))

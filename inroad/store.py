@@ -36,7 +36,7 @@ class Store:
             self.db.executemany("INSERT OR IGNORE INTO seen VALUES (?, ?, ?)", [(clean_url(u), t, now) for u, t in shown])
             self.db.executemany("INSERT OR IGNORE INTO jobs VALUES (?, ?, ?)",
                                 [(clean_url(j.url), json.dumps({**asdict(j), "description": ""}), now) for j in brief.jobs])
-            self.db.executemany("INSERT OR IGNORE INTO posts VALUES (?, ?, ?)",
+            self.db.executemany("INSERT OR REPLACE INTO posts VALUES (?, ?, ?)",
                                 [(clean_url(p["url"]), json.dumps(p), now) for p in brief.found_posts])
 
     def close(self) -> None:
