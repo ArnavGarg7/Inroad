@@ -1,5 +1,6 @@
 """Command line: python -m inroad start | brief | posts | popup | schedule"""
 import argparse
+import json
 import os
 import sys
 import time
@@ -82,13 +83,25 @@ def run_brief(args) -> int:
 
 
 def run_posts() -> int:
-    """A quick check of the LinkedIn post finder. Uses no AI."""
+    """A check of the LinkedIn post finder. Uses no AI. Saves the raw search results for troubleshooting."""
     load_env()
-    cfg, notes = load_config(), []
-    with httpx.Client(headers=HEADERS, timeout=30, follow_redirects=True) as client:
-        found = find_posts([], cfg["companies"], cfg, set(), client, notes)
+    cfg, notes, raw = load_config(), [], []
+    out = ROOT / "output"
+    out.mkdir(exist_ok=True)
+    store = Store(out / "seen.db")
+    job_companies = [j.company for j in store.recent_jobs()]
+    store.close()
+
+    def keep(response):
+        response.read()
+        raw.append(response.text)
+
+    with httpx.Client(headers=HEADERS, timeout=30, follow_redirects=True, event_hooks={"response": [keep]}) as client:
+        found = find_posts(job_companies, cfg, set(), client, notes)
+    (out / "posts-check.json").write_text(json.dumps(raw), encoding="utf-8")
     for p in found:
-        print(f"\n{p.author}, {p.age_days} days ago\n{p.url}\n  {p.text[:140]}...")
+        count = "unknown" if p.comments is None else p.comments
+        print(f"\n{p.author} | {p.tie} | {p.age_days} days ago | comments: {count}\n{p.url}\n  {p.text[:140]}...")
     for n in notes:
         print(f"\nNote: {n}")
     return 0 if found else 1

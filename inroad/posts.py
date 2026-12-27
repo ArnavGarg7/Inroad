@@ -8,6 +8,7 @@ of the main post, so text that doesn't contain those words is about something el
 """
 import os
 import re
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from urllib.parse import unquote, urlsplit
@@ -15,7 +16,10 @@ from urllib.parse import unquote, urlsplit
 from .rank import clean_url, words
 
 POST_ID = re.compile(r"(?:activity|ugcPost|share)[-:](\d{19})")
-GENERIC = {"ai", "labs", "lab", "inc", "the", "web", "services", "google", "technologies"}
+GENERIC = {"ai", "labs", "lab", "inc", "the", "web", "services", "google", "technologies", "technology", "india", "pvt", "ltd", "private",
+           "limited", "group", "solutions", "systems", "company", "software", "global", "corporation"}
+HIRING = re.compile(r"\b(?:is|are|we're) hiring\b|\bhiring for\b|\bapply (?:now|here)\b|\bjob ?(?:alert|updates?|opening)|\bwe have .{0,30}\bopenings?\b", re.I)
+INSIDER = re.compile(r"\b(?:we|our team|my team|our)\b[^.!?]{0,60}\b(?:launch|ship|built|build|releas|announc|introduc|open.?sourc|design)\w*", re.I)
 
 
 # Where the main post ends and the rest of the page begins, in the languages LinkedIn pages turn up in
@@ -37,7 +41,8 @@ class Post:
     age_days: int
     company: str = ""
     checked: bool = False   # the text is known to belong to this address
-    article: str = ""   # address of the news story it is about, if any
+    tie: str = ""       # how the author is connected to the company
+    comments: int | None = None   # when the search service last saw the page; None if it did not say
 
 
 def posted_at(url: str) -> datetime | None:
@@ -89,46 +94,95 @@ def search(query: str, client, **extra) -> list[dict]:
     return r.json().get("results", [])
 
 
-def to_posts(results: list[dict], max_age: int, about: set[str], need: int) -> list[Post]:
-    """Keeps recent posts that share enough words with what was searched for."""
+def comment_count(page: str) -> int | None:
+    """The number shown just above "To view or add a comment", which closes the main post."""
+    top = re.split(r"to view or add a comment|more relevant posts", page, maxsplit=1, flags=re.I)[0]
+    counts = re.findall(r"\b([\d,]+)\s+Comments?\b", top)
+    return int(counts[-1].replace(",", "")) if counts else None
+
+
+def company_tie(company: str, author: str, page: str, text: str) -> str:
+    """How the author is connected to the company, or "" if there is no sign that they are."""
+    name = (words(company) - GENERIC) or words(company)
+    if name <= words(author):
+        return f"{company}'s own page"
+    pattern = r"[^\w]{1,3}".join(re.escape(w) for w in company.split())
+    head = page[: page.find(text[:40])] if text[:40] in page else page[:300]
+    if re.search(rf"(?:@|\bat|\bco-?founder(?:,| of| &)?|\b(?:ceo|cto|vp|head|director)[^|\n]{{0,40}}(?:,| of| at)?)\s*{pattern}\b", head[-500:], re.I):
+        return f"Works at {company}"
+    if re.search(rf"\bjoined {pattern}\b|\b(?:we|us) at {pattern}\b|\bhere at {pattern}\b", text, re.I):
+        return f"Works at {company}"
+    if re.search(rf"\b{pattern}\b", text[:400], re.I) and INSIDER.search(text) and not re.search(r"\b(?:partner|client|reseller|consult)", text, re.I):
+        return f"Seems to work at {company}"
+    return ""
+
+
+def to_posts(results: list[dict], company: str, cfg: dict, why_not: Counter) -> list[Post]:
+    """Keeps recent posts with a real discussion, by the company or by someone who works there."""
     found = []
     for x in results:
-        url, when = x.get("url", ""), posted_at(x.get("url", ""))
-        host = urlsplit(url).netloc
+        url = x.get("url", "")
+        when, host = posted_at(url), urlsplit(url).netloc
         if not when or not (host == "linkedin.com" or host.endswith(".linkedin.com")):
+            why_not["not a post"] += 1
             continue
         age = (datetime.now(timezone.utc) - when).days
+        if not 0 <= age <= cfg["post_max_age_days"]:
+            why_not["too old"] += 1
+            continue
         page = x.get("raw_content") or ""
         text = main_post(page, url) or main_post(x.get("content") or "", url)
-        if 0 <= age <= max_age and len(text) >= 120 and len(about & words(f"{unquote(url).replace('-', ' ').replace('_', ' ')} {x.get('title', '')} {text}")) >= need:
-            heading = re.search(r"#\s*(.{2,60}?)['’]s? Post\b", f"{page}\n{x.get('content') or ''}")
-            found.append(Post(tidy(url), heading[1].strip() if heading else author_of(url, x.get("title", "")), text[:1500], age, checked=True))
+        if len(text) < 120:
+            why_not["text missing or from another post"] += 1
+            continue
+        if HIRING.search(text):
+            why_not["hiring post"] += 1
+            continue
+        heading = re.search(r"#\s*(.{2,60}?)['’]s? Post\b", f"{page}\n{x.get('content') or ''}")
+        author = heading[1].strip() if heading else author_of(url, x.get("title", ""))
+        flat = " ".join(page.split())
+        tie, comments = company_tie(company, author, flat, text), comment_count(page)
+        if not tie:
+            why_not["author has no tie to the company"] += 1
+        elif comments is not None and comments < cfg["min_comments"]:
+            why_not["too few comments"] += 1
+        elif comments is None and not tie.endswith("own page"):
+            why_not["comment count unknown"] += 1
+        else:
+            found.append(Post(tidy(url), author, text[:1500], age, company, checked=True, tie=tie, comments=comments))
     return found
 
 
-def find_posts(launches: list, companies: list[str], cfg: dict, seen_posts: set[str], client, notes: list[str], log=print, saved: list[dict] = ()) -> list[Post]:
-    """Posts about today's launches first, then recent posts by the companies being followed, then saved ones."""
-    per_day = cfg["company_searches"]
-    start = date.today().toordinal() * per_day % max(1, len(companies))
-    today = [companies[(start + n) % len(companies)] for n in range(min(per_day, len(companies)))]
-    jobs = [(f"{i.title} LinkedIn post", words(i.title), 3, "", i.url) for i in launches]
-    jobs += [(f"{c} LinkedIn post announcing new launch", (words(c) - GENERIC) or words(c), 1, c, "") for c in today]
+def choose_companies(job_companies: list[str], followed: list[str], cfg: dict) -> list[str]:
+    """Companies whose internships are on your page come first, then your list, taking turns by day."""
+    jobs = list(dict.fromkeys(job_companies))[: cfg["job_company_searches"]]
+    per_day = min(cfg["company_searches"], len(followed))
+    start = date.today().toordinal() * per_day % max(1, len(followed))
+    return list(dict.fromkeys(jobs + [followed[(start + n) % len(followed)] for n in range(per_day)]))
+
+
+def rank(p: Post, job_companies: set[str]) -> tuple:
+    known = p.comments if p.comments is not None else 0
+    return (p.company not in job_companies, p.tie.startswith("Seems"), known == 0, -min(known, 30) + p.age_days)
+
+
+def find_posts(job_companies: list[str], cfg: dict, seen_posts: set[str], client, notes: list[str], log=print, saved: list[dict] = ()) -> list[Post]:
     posts: dict[str, Post] = {}
     for old in saved:
+        if not old.get("tie"):
+            continue  # saved before posts needed a tie to a company
         p = Post(**old)
-        if not p.checked:  # saved before texts were checked against their address
-            p.text, p.checked = main_post(p.text, p.url), True
-            if len(p.text) < 120:
-                continue
         p.age_days = (datetime.now(timezone.utc) - posted_at(p.url)).days
         if p.age_days <= cfg["post_max_age_days"]:
             posts[p.url] = p
+    why_not: Counter = Counter()
     failures = 0
-    for query, about, need, company, article in jobs:
+    queries = [(c, q, extra) for c in choose_companies(job_companies, cfg["companies"], cfg) for q, extra in (
+        (f"{c}'s Post on LinkedIn, company page announcement", {"time_range": "month"}),
+        (f"works at {c} LinkedIn post \"we launched\" OR \"we built\" {date.today():%B %Y}", {}))]
+    for company, query, extra in queries:
         try:
-            batch = to_posts(search(query, client, time_range="month"), cfg["post_max_age_days"], about, need)
-            if not batch:  # some pages carry no date the search service can filter by, but the post id always does
-                batch = to_posts(search(f"{query} {date.today():%B %Y}", client), cfg["post_max_age_days"], about, need)
+            batch = to_posts(search(query, client, **extra), company, cfg, why_not)
         except SearchLimit as exc:
             notes.append(f"LinkedIn posts: stopped searching early, because {exc}. To fix it, get a free key at app.tavily.com and paste it after TAVILY_API_KEY= in the .env file")
             break
@@ -139,13 +193,10 @@ def find_posts(launches: list, companies: list[str], cfg: dict, seen_posts: set[
                 break
             continue
         for p in batch:
-            if clean_url(p.url) not in seen_posts and p.url not in posts:
-                p.company, p.article = company, article
+            if clean_url(p.url) not in seen_posts:
                 posts[p.url] = p
-
-    def rank(p: Post):
-        by_company = bool(p.company) and bool(((words(p.company) - GENERIC) or words(p.company)) & words(p.author))
-        return (not p.article, not by_company, p.age_days)
-    ordered = sorted(posts.values(), key=rank)
-    log(f"  Found {len(ordered)} exact LinkedIn posts from the last {cfg['post_max_age_days']} days")
+    ordered = sorted(posts.values(), key=lambda p: rank(p, set(job_companies)))
+    log(f"  {len(ordered)} LinkedIn posts are worth a look. Skipped: " + (", ".join(f"{n} {k}" for k, n in why_not.most_common()) or "none"))
+    if not ordered and why_not:
+        notes.append("LinkedIn posts: none passed the checks. Skipped " + ", ".join(f"{n} ({k})" for k, n in why_not.most_common(4)))
     return ordered

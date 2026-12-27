@@ -2,6 +2,7 @@
 import json
 import re
 import xml.etree.ElementTree as ET
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from email.utils import format_datetime
 from pathlib import Path
@@ -16,7 +17,7 @@ from inroad.config import load_config, reader_summary
 from inroad.llm import LLMError, Provider, ask
 from inroad.models import Item, Job, Picks
 from inroad.notify import notify
-from inroad.posts import author_of, main_post, posted_at, to_posts
+from inroad.posts import author_of, choose_companies, main_post, posted_at, to_posts
 from inroad.rank import balance, clean_url, merge, shortlist
 from inroad.render import to_html
 from inroad.schedule import task_xml
@@ -25,7 +26,7 @@ from inroad.store import Store
 
 NOW = datetime.now(timezone.utc)
 SEASON = f"Summer {NOW.year + 1}" if NOW.month > 8 else f"Fall {NOW.year}"
-CFG = {"companies": ["Lab & Co"], "company_searches": 1, "post_max_age_days": 21, "posts_to_read": 5, "stories": 3, "cse_stories": 2, "cse_shortlist": 9, "comments": 2, "jobs": 2, "jobs_to_read": 5, "min_fit": 55, "window_hours": 48, "shortlist": 20, "per_source_cap": 9,
+CFG = {"companies": ["Lab & Co"], "company_searches": 1, "post_max_age_days": 21, "min_comments": 3, "job_company_searches": 2, "posts_to_read": 5, "stories": 3, "cse_stories": 2, "cse_shortlist": 9, "comments": 2, "jobs": 2, "jobs_to_read": 5, "min_fit": 55, "window_hours": 48, "shortlist": 20, "per_source_cap": 9,
        "sources": [
            {"name": "Lab", "type": "rss", "weight": 3, "url": "https://lab.test/rss"},
            {"name": "HN", "type": "hackernews", "weight": 2, "ai_only": True, "url": "https://hn.test/api"},
@@ -51,11 +52,12 @@ def post_url(slug, days):
     return f"https://in.linkedin.com/posts/{slug}-activity-{ms << 22}-AbCd?trk=public"
 
 
+PAGE_END = " 87 12 Comments To view or add a comment, sign in ## More Relevant Posts - Other things 1 Comment"
 POST_TEXT = ("Orbit 2 is live. Our open model for agents now scores 71 percent on the agent benchmark, and we publish every failed run "
              "so builders can see where the tools around the model break.")
 DRAFT = "The scoring shows 71 percent on the agent benchmark. How much of that comes from the tools around the model?"
 REPLIES = {
-    "You edit": {"news": [0, 99, 0], "comment": [0]},
+    "You edit": {"news": [0, 99, 0]},
     "You explain": {"stories": [{"id": 0, "headline": "Lab releases a free model for agents", "what": "Orbit 2 scores 71 percent on an agent benchmark.", "why": "It is open."}]},
     "You help": {"comments": [{"id": 0, "topic": "Orbit 2 open model for agents", "about": "Lab released an open model for agents.", "drafts": [DRAFT, "Great post! Congrats"], "be_ready": "Know what a benchmark is."}]},
     "You check": {"jobs": [{"id": 0, "fit": 80, "eligible": "yes", "why": "Demo matches."}, {"id": 1, "fit": 90, "eligible": "no", "why": "Needs local work rights."}]},
@@ -91,7 +93,7 @@ class Web:
                 f"<p>Orbit 2 scores 71 percent on the agent benchmark, says paragraph {'x' * 60}.</p>" for _ in range(6)) + "</article>")
         if host == "api.tavily.com":
             return httpx.Response(self.search_status, json={"results": [
-                {"url": post_url("labco_orbit-2-is-live", 4), "title": "Lab & Co’s Post", "content": POST_TEXT},
+                {"url": post_url("labco_orbit-2-is-live", 4), "title": "Lab & Co’s Post", "content": POST_TEXT, "raw_content": POST_TEXT + PAGE_END},
                 {"url": post_url("labco_a-very-different-story", 2), "title": "Lab & Co’s Post", "content": f"# Lab & Co’s Post ## More Relevant Posts - {POST_TEXT}"},
                 {"url": post_url("labco_old-news", 90), "title": "Lab & Co’s Post", "content": POST_TEXT},
                 {"url": post_url("someone_unrelated", 1), "title": "Someone on LinkedIn: food", "content": "My favourite recipes for winter. " * 6},
@@ -239,8 +241,26 @@ def test_text_from_other_posts_on_the_page_is_never_used():
     long = mine + " They build links and packaging for other companies' chips, and most people have never heard of them."
     assert main_post(page.replace(mine, long), url) == long
     assert main_post("Our cluster groups news. " * 8 + "everyone knows nvidia amd and tsmc almost", url).startswith("Our cluster"), "good text is not cut"
-    [post] = to_posts([{"url": url, "title": "x", "content": other + " " * 9, "raw_content": page.replace(mine, mine + " " + "They build links. " * 5)}], 99999, {"nvidia"}, 1)
-    assert post.author == "Jane Doe" and post.checked and "ASML" not in post.text
+
+
+def test_only_posts_with_a_company_tie_and_a_discussion():
+    text = "Orbit is live. Our open model for agents scores well, and we built every part of the tooling around it in the open for builders to learn from."
+    def kept(author, header="", comments="87 12 Comments", body=text, company="Acme AI"):
+        page = f"# {author}’s Post\n\n{author}\n\n{header}\n\n5d\n\n{body}\n\n{comments}\n\nTo view or add a comment, sign in\n\n## More Relevant Posts 99 Comments"
+        why = Counter()
+        return to_posts([{"url": post_url("x_orbit-is-live", 5), "title": "t", "content": "", "raw_content": page}], company, CFG, why), why
+    [own], _ = kept("Acme AI")
+    assert own.tie == "Acme AI's own page" and own.comments == 12
+    [staff], _ = kept("Jane Doe", "Engineer at Acme AI | 900 followers")
+    assert staff.tie == "Works at Acme AI" and staff.text.startswith("Orbit is live")
+    assert kept("Jane Doe", "Chip enthusiast")[1] == {"author has no tie to the company": 1}
+    assert kept("Acme AI", comments="4 0 Comments")[1] == {"too few comments": 1}
+    assert kept("Jane Doe", "Engineer at Acme AI", comments="")[1] == {"comment count unknown": 1}
+    assert kept("Acme AI", body=text + " We are hiring!")[1] == {"hiring post": 1}
+
+
+def test_companies_from_your_applications_are_searched_first():
+    assert choose_companies(["PayPal", "PayPal", "KLA", "X"], ["Lab & Co"], CFG) == ["PayPal", "KLA", "Lab & Co"]
 
 
 def test_post_dates_and_authors():

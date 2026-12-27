@@ -7,7 +7,7 @@ Every morning it reads the news and thousands of internship posts, then shows a 
 | Section | What you get |
 |---|---|
 | **News** | What matters in AI and across computer science and engineering, in plain English |
-| **Comment** | Real LinkedIn posts worth commenting on, with a link to the exact post and drafts written for it |
+| **Comment** | LinkedIn posts by companies you could join, or people who work there, with a link to the exact post and drafts written for it |
 | **Apply** | Internships that fit your profile, each with its own one-page resume (PDF and LaTeX) |
 
 It never posts or applies for you. The last click is always yours.

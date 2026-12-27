@@ -46,7 +46,8 @@ class CommentIdea:
     post_url: str            # the exact post
     age_days: int
     starts: str = ""         # words from the post, to recognise it by
-    article: str = ""        # background reading, if there is any
+    tie: str = ""            # how the author is connected to a company
+    comments: int | None = None
 
 
 @dataclass
@@ -92,7 +93,6 @@ class Brief:
 class Picks(BaseModel):
     news: list[int]
     cse: list[int] = []
-    comment: list[int] = []
 
 
 class WrittenStory(BaseModel):

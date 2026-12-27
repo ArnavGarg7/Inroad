@@ -13,6 +13,8 @@ per_source_cap: 9   # stops one busy feed from filling the shortlist
 # Exact LinkedIn posts, found through a web search service
 post_max_age_days: 21   # skip older posts
 posts_to_read: 12       # how many the AI chooses from
+min_comments: 3         # skip posts with fewer comments than this
+job_company_searches: 4 # also search companies whose internships are on your page
 company_searches: 8     # companies searched per day, taking turns through this list
 companies: [OpenAI, Anthropic, Google DeepMind, Hugging Face, Mistral AI, LangChain, NVIDIA, Microsoft, Amazon Web Services, Cloudflare,
             GitHub, Databricks, Sarvam AI, Postman, Razorpay, Groq]
