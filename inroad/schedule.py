@@ -38,7 +38,7 @@ def install(at: str) -> int:
         path = Path(tmp) / "task.xml"
         path.write_text(xml, encoding="utf-16")
         code = subprocess.run(["schtasks", "/Create", "/TN", TASK, "/XML", str(path), "/F"]).returncode
-    print(f"Inroad is on. It runs by itself every day at {at} and sends you a notification." if code == 0 else "Windows refused to create the task.")
+    print(f"Inroad is on. It runs by itself every day at {at} and shows a pop-up when the page is ready." if code == 0 else "Windows refused to create the task.")
     return code
 
 

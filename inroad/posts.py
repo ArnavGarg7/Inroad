@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from urllib.parse import unquote, urlsplit
 
-from .rank import words
+from .rank import clean_url, words
 
 POST_ID = re.compile(r"(?:activity|ugcPost|share)[-:](\d{19})")
 GENERIC = {"ai", "labs", "lab", "inc", "the", "web", "services", "google", "technologies"}
@@ -73,14 +73,19 @@ def to_posts(results: list[dict], max_age: int, about: set[str], need: int) -> l
     return found
 
 
-def find_posts(launches: list, companies: list[str], cfg: dict, seen_posts: set[str], client, notes: list[str], log=print) -> list[Post]:
-    """Posts about today's launches first, then recent posts by the companies being followed."""
+def find_posts(launches: list, companies: list[str], cfg: dict, seen_posts: set[str], client, notes: list[str], log=print, saved: list[dict] = ()) -> list[Post]:
+    """Posts about today's launches first, then recent posts by the companies being followed, then saved ones."""
     per_day = cfg["company_searches"]
     start = date.today().toordinal() * per_day % max(1, len(companies))
     today = [companies[(start + n) % len(companies)] for n in range(min(per_day, len(companies)))]
     jobs = [(f"{i.title} LinkedIn post", words(i.title), 3, "", i.url) for i in launches]
     jobs += [(f"{c} LinkedIn post announcing new launch", (words(c) - GENERIC) or words(c), 1, c, "") for c in today]
     posts: dict[str, Post] = {}
+    for old in saved:
+        p = Post(**old)
+        p.age_days = (datetime.now(timezone.utc) - posted_at(p.url)).days
+        if p.age_days <= cfg["post_max_age_days"]:
+            posts[p.url] = p
     failures = 0
     for query, about, need, company, article in jobs:
         try:
@@ -88,7 +93,7 @@ def find_posts(launches: list, companies: list[str], cfg: dict, seen_posts: set[
             if not batch:  # some pages carry no date the search service can filter by, but the post id always does
                 batch = to_posts(search(f"{query} {date.today():%B %Y}", client), cfg["post_max_age_days"], about, need)
         except SearchLimit as exc:
-            notes.append(f"LinkedIn posts: stopped searching early, because {exc}. A free TAVILY_API_KEY in .env raises the limit")
+            notes.append(f"LinkedIn posts: stopped searching early, because {exc}. To fix it, get a free key at app.tavily.com and paste it after TAVILY_API_KEY= in the .env file")
             break
         except Exception as exc:  # noqa: BLE001
             failures += 1
@@ -97,7 +102,7 @@ def find_posts(launches: list, companies: list[str], cfg: dict, seen_posts: set[
                 break
             continue
         for p in batch:
-            if p.url.lower() not in seen_posts and p.url not in posts:
+            if clean_url(p.url) not in seen_posts and p.url not in posts:
                 p.company, p.article = company, article
                 posts[p.url] = p
 
@@ -106,4 +111,4 @@ def find_posts(launches: list, companies: list[str], cfg: dict, seen_posts: set[
         return (not p.article, not by_company, p.age_days)
     ordered = sorted(posts.values(), key=rank)
     log(f"  Found {len(ordered)} exact LinkedIn posts from the last {cfg['post_max_age_days']} days")
-    return ordered[: cfg["posts_to_read"]]
+    return ordered

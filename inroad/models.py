@@ -76,6 +76,8 @@ class Brief:
     comments: list[CommentIdea] = field(default_factory=list)
     jobs: list[Job] = field(default_factory=list)
     earlier_jobs: list[Job] = field(default_factory=list)
+    saved_posts: list[dict] = field(default_factory=list)   # LinkedIn posts found earlier but not used yet
+    found_posts: list[dict] = field(default_factory=list)
     rejected_jobs: list[Job] = field(default_factory=list)  # read once, never again
     scanned: int = 0
     jobs_scanned: int = 0

@@ -4,6 +4,7 @@ news:     scan -> AI chooses -> read the articles -> AI writes -> check the writ
 comments: find real posts first -> AI picks the best and drafts -> check the drafts against that post
 """
 import re
+from dataclasses import asdict
 
 from .config import reader_summary
 from .llm import LLMError, ask
@@ -122,9 +123,10 @@ def add_news_and_comments(brief: Brief, cfg: dict, profile: dict, providers: lis
     evidence = {url: f"{i.title}\n{texts[url] or i.summary}" for url, i in unique.items()}
     _write_news(brief, news, texts, evidence, providers, client, log)
     log("Finding LinkedIn posts...")
-    posts = find_posts(launches, cfg["companies"], cfg, seen, client, brief.notes, log)
+    posts = find_posts(launches, cfg["companies"], cfg, seen, client, brief.notes, log, brief.saved_posts)
+    brief.found_posts = [asdict(p) for p in posts]
     if posts:
-        _write_comments(brief, posts, cfg, reader, providers, client, log)
+        _write_comments(brief, posts[: cfg["posts_to_read"]], cfg, reader, providers, client, log)
 
 
 def _blocks(items, evidence) -> str:

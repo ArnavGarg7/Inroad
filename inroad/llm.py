@@ -31,15 +31,16 @@ def providers_from_env() -> list[Provider]:
     return found
 
 
-def _call(p: Provider, messages: list[dict], client: httpx.Client, sleep) -> str:
+def _call(p: Provider, messages: list[dict], client: httpx.Client, sleep, patient: bool) -> str:
+    """Not patient: give up at once if the service is down, because another one is waiting."""
     body = {"model": p.model, "messages": messages, "response_format": {"type": "json_object"}, "reasoning_effort": "low"}
     for attempt in range(3):
         try:
-            r = client.post(f"{p.base_url}/chat/completions", timeout=90,
+            r = client.post(f"{p.base_url}/chat/completions", timeout=90 if patient else 45,
                             headers={"Authorization": f"Bearer {p.key}"},
                             json=body)
         except httpx.HTTPError as exc:
-            if attempt == 2 or (attempt == 1 and isinstance(exc, httpx.TimeoutException)):
+            if not patient or attempt == 2 or (attempt == 1 and isinstance(exc, httpx.TimeoutException)):
                 raise LLMError(f"{p.name}: {type(exc).__name__}") from exc
             print(f"  {p.name} is slow or unreachable, trying again...")
             sleep(3)
@@ -51,7 +52,7 @@ def _call(p: Provider, messages: list[dict], client: httpx.Client, sleep) -> str
                 raise LLMError(f"{p.name}: unexpected reply") from exc
         if r.status_code == 400 and body.pop("reasoning_effort", None):
             continue  # this model has no such setting, so ask again without it
-        if r.status_code in (429, 500, 502, 503) and attempt < 2:
+        if attempt < 2 and (r.status_code == 429 or patient and r.status_code in (500, 502, 503)):
             try:
                 wait = float(r.headers.get("retry-after", ""))
             except ValueError:
@@ -67,13 +68,20 @@ def ask(providers: list[Provider], system: str, user: str, schema: type[BaseMode
         client: httpx.Client, sleep=time.sleep) -> tuple[BaseModel, Provider]:
     system += "\n\nReply with one JSON object matching this schema:\n" + json.dumps(schema.model_json_schema())
     errors = []
-    for p in providers:
+    # Quick try of each service, then a patient second round. A service that fails goes to the back of
+    # the queue for the rest of the run, so one bad morning at Google does not slow down every step.
+    order = [(p, False) for p in providers[:-1]] + [(p, True) for p in [*providers[-1:], *providers[:-1]]]
+    for p, patient in order:
         messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         for _ in range(2):
             try:
-                text = _call(p, messages, client, sleep)
+                text = _call(p, messages, client, sleep, patient)
             except LLMError as exc:
                 errors.append(str(exc))
+                if len(providers) > 1:
+                    providers.remove(p)
+                    providers.append(p)
+                    print(f"  {exc}. Trying {providers[0].name}...")
                 break
             try:
                 return schema.model_validate_json(text[text.find("{"): text.rfind("}") + 1]), p

@@ -15,7 +15,7 @@ from inroad.brief import BANNED, match, unsupported_numbers
 from inroad.config import load_config, reader_summary
 from inroad.llm import LLMError, Provider, ask
 from inroad.models import Item, Job, Picks
-from inroad.notify import script, toast_xml
+from inroad.notify import notify
 from inroad.posts import author_of, posted_at
 from inroad.rank import balance, clean_url, merge, shortlist
 from inroad.render import to_html
@@ -57,7 +57,7 @@ DRAFT = "The scoring shows 71 percent on the agent benchmark. How much of that c
 REPLIES = {
     "You edit": {"news": [0, 99, 0], "comment": [0]},
     "You explain": {"stories": [{"id": 0, "headline": "Lab releases a free model for agents", "what": "Orbit 2 scores 71 percent on an agent benchmark.", "why": "It is open."}]},
-    "You help": {"comments": [{"id": 1, "topic": "Orbit 2 open model for agents", "about": "Lab released an open model for agents.", "drafts": [DRAFT, "Great post! Congrats"], "be_ready": "Know what a benchmark is."}]},
+    "You help": {"comments": [{"id": 0, "topic": "Orbit 2 open model for agents", "about": "Lab released an open model for agents.", "drafts": [DRAFT, "Great post! Congrats"], "be_ready": "Know what a benchmark is."}]},
     "You check": {"jobs": [{"id": 0, "fit": 80, "eligible": "yes", "why": "Demo matches."}, {"id": 1, "fit": 90, "eligible": "no", "why": "Needs local work rights."}]},
     "You tailor": {"style": "modern", "projects": ["Demo", "Invented"], "skill_groups": ["ai"], "bullets": [
         {"id": "p0.0", "text": "Built cited question answering using Kubernetes"}, {"id": "p0.1", "text": "Stored vectors in pgvector for search"}]}}
@@ -238,7 +238,7 @@ def test_search_limit_is_explained_and_costs_nothing_else(run):
     web = Web()
     web.search_status = 429
     brief, _ = run(web)
-    assert not brief.comments and brief.stories and brief.jobs and any("TAVILY_API_KEY" in n for n in brief.notes)
+    assert not brief.comments and brief.stories and brief.jobs and "app.tavily.com" in to_html(brief).split('id="s-comment"')[1].split("</section>")[0]
 
 
 def test_job_filters():
@@ -264,19 +264,39 @@ def test_workday_and_greenhouse_postings_are_read():
     assert not jobs.read_posting(c, client)
 
 
-def test_backup_provider_and_retry():
+def test_backup_takes_over_at_once_and_stays_first():
     calls, waits = [], []
 
     def web(req):
         calls.append(req.url.host)
         if req.url.host == "one.test":
-            return httpx.Response(429, headers={"retry-after": "7"})
+            return httpx.Response(503)
         return httpx.Response(200, json={"choices": [{"message": {"content": '```json\n{"news":[1]}\n```'}}]})
-    client = httpx.Client(transport=httpx.MockTransport(web))
-    out, used = ask([P1, P2], "s", "u", Picks, client, sleep=waits.append)
-    assert used is P2 and out.news == [1] and waits == [7, 7] and calls == ["one.test"] * 3 + ["two.test"]
+    client, both = httpx.Client(transport=httpx.MockTransport(web)), [P1, P2]
+    for _ in range(3):
+        out, used = ask(both, "s", "u", Picks, client, sleep=waits.append)
+        assert used is P2 and out.news == [1]
+    assert calls == ["one.test"] + ["two.test"] * 3 and waits == []
+
+
+def test_a_busy_service_is_retried_when_it_is_the_only_one():
+    waits = []
+    client = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(429, headers={"retry-after": "7"})))
     with pytest.raises(LLMError):
-        ask([P1], "s", "u", Picks, client, sleep=lambda _: None)
+        ask([P1], "s", "u", Picks, client, sleep=waits.append)
+    assert waits == [7, 7]
+
+
+def test_spare_posts_are_used_when_the_search_is_blocked(run):
+    first, store = run(Web(**{"You help": {"comments": []}}))
+    assert not first.comments and first.found_posts
+    store.save(first)
+    blocked = Web()
+    blocked.search_status = 432
+    second, _ = run(blocked)
+    assert second.comments[0].author == "Lab & Co"
+    store.save(second)
+    assert not store.saved_posts(), "a post is never suggested twice"
 
 
 def test_models_without_a_thinking_setting_still_work():
@@ -316,9 +336,19 @@ def test_page_escapes_web_text(run):
     assert "<img" not in to_html(brief)
 
 
-def test_notification_and_schedule_files_are_valid():
-    xml = toast_xml("Ready", ["3 stories & 2 jobs", 'He said "hi" <b>'], "file:///D:/A%20B/today.html")
-    assert ET.fromstring(xml).get("launch") == "file:///D:/A%20B/today.html" and "hi" not in script(xml)
+def test_popup_falls_back_to_opening_the_page(tmp_path, monkeypatch):
+    import inroad.notify as n
+    opened = []
+    monkeypatch.setattr(n.webbrowser, "open", opened.append)
+    monkeypatch.setattr(n, "POPUP", tmp_path / "missing.py")
+    assert notify("Ready", ["x"], tmp_path / "page.html") is False and opened == [(tmp_path / "page.html").as_uri()]
+    ok = tmp_path / "ok.py"
+    ok.write_text("import json, sys; assert json.loads(sys.argv[1])['lines'][0].count(chr(34)) == 2")
+    monkeypatch.setattr(n, "POPUP", ok)
+    assert notify("Ready", ['He said "hi" & left'], tmp_path / "page.html") is True and len(opened) == 1
+
+
+def test_schedule_file_is_valid():
     task = task_xml("08:00", Path("C:/A & B/pythonw.exe"), Path("C:/Code/Inroad"))
     ET.fromstring(task.split("?>", 1)[1])
     with pytest.raises(SystemExit):

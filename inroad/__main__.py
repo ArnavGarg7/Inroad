@@ -1,4 +1,4 @@
-"""Command line: python -m inroad start | brief | posts | schedule"""
+"""Command line: python -m inroad start | brief | posts | popup | schedule"""
 import argparse
 import os
 import sys
@@ -27,6 +27,7 @@ def make_brief(cfg: dict, profile: dict, providers: list, store: Store, out: Pat
     brief = Brief(datetime.now(timezone.utc))
     seen = store.seen()
     brief.earlier_jobs = store.recent_jobs()
+    brief.saved_posts = store.saved_posts()
     # Each part stands alone, so a problem in one never costs you the others.
     for name, part in (("news", add_news_and_comments), ("internships", add_jobs)):
         try:
@@ -93,6 +94,15 @@ def run_posts() -> int:
     return 0 if found else 1
 
 
+def run_popup() -> int:
+    """Shows the pop-up for the newest page, to check that it works on this computer."""
+    pages = sorted((ROOT / "output").glob("Inroad-*.html"), key=lambda p: p.stat().st_mtime)
+    if not pages:
+        print("There is no page yet.")
+        return 1
+    return 0 if notify("Your daily brief is ready", ["This is a test. The real one appears each morning."], pages[-1]) else 1
+
+
 def run_unattended(args, attempts=4, wait=300, sleep=time.sleep) -> int:
     """The scheduled run: patient when the internet isn't up yet."""
     code = 1
@@ -121,6 +131,7 @@ def main() -> int:
     b.add_argument("--no-llm", action="store_true", help="rank by rules only, no API key needed")
     b.add_argument("--unattended", action="store_true", help="used by the daily schedule")
     sub.add_parser("posts", help="list the LinkedIn posts it can find right now")
+    sub.add_parser("popup", help="test the pop-up")
     st = sub.add_parser("start", help="switch the agent on: schedule it, then make the first brief")
     st.add_argument("--at", default="08:00", help="24-hour time, e.g. 08:00")
     s = sub.add_parser("schedule", help="run the brief every day (Windows)")
@@ -131,6 +142,8 @@ def main() -> int:
         return run_unattended(args) if args.unattended else run_brief(args)
     if args.cmd == "posts":
         return run_posts()
+    if args.cmd == "popup":
+        return run_popup()
     if os.name != "nt":
         print(f"On Mac or Linux, add a cron job that runs: cd {Path(ROOT)} && python -m inroad brief")
         return 1

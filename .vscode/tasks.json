@@ -68,6 +68,20 @@
       "problemMatcher": []
     },
     {
+      "label": "Test the pop-up",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "windows": {
+        "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe"
+      },
+      "args": [
+        "-m",
+        "inroad",
+        "popup"
+      ],
+      "problemMatcher": []
+    },
+    {
       "label": "Run the tests",
       "type": "process",
       "command": "${workspaceFolder}/.venv/bin/python",

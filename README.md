@@ -2,7 +2,7 @@
 
 **An AI agent that helps a student make inroads into the AI industry.**
 
-Every morning it reads the news and thousands of internship posts, then sends a Windows notification. Click it to open that day's page, saved as `output/Inroad-YYYY-MM-DD.html`, with three sections:
+Every morning it reads the news and thousands of internship posts, then shows a pop-up in the corner of your screen. Click **Open** to see that day's page, saved as `output/Inroad-YYYY-MM-DD.html`, with three sections:
 
 | Section | What you get |
 |---|---|
@@ -21,6 +21,8 @@ You need Python 3.10 or newer.
 3. Copy `profile.example.yaml` to `private/profile.yaml` and fill in your own details. Resumes are built only from this file.
 4. Press **Ctrl+Shift+B** once. This installs everything, makes the first page and, on Windows, schedules the agent for 8:00 every day.
 
+For the Comment section, also add a free [Tavily](https://app.tavily.com) key to `.env`. Without one, its search limit is usually reached before any posts are found.
+
 After that it runs by itself. If the laptop was off at 8:00, it runs when you next log in. To stop it, use **Terminal > Run Task > Switch Inroad off**. If you move the folder, press Ctrl+Shift+B again.
 
 Without a key you still get news and internships ranked by rules, but no summaries, comment drafts or fit checks.
@@ -34,7 +36,7 @@ flowchart LR
     P[Web search for public LinkedIn posts] --> F[Pick posts and draft comments]
     G[Internship lists and career pages] --> H[Filter by role, place and season] --> I[Read the postings]
     I --> J{AI checks fit and eligibility} --> K[Tailor a resume from your facts]
-    E & F & K --> L{Checks} --> M[One page + notification]
+    E & F & K --> L{Checks} --> M[One page + pop-up]
 ```
 
 **The checks**

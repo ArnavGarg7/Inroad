@@ -73,7 +73,8 @@ def _ago(days: int) -> str:
 
 def _comments(b: Brief) -> str:
     if not b.comments:
-        return "<p>No suitable post was found today. The note at the bottom of the page says if something went wrong.</p>"
+        problems = "".join(f"<p>{e(n)}.</p>" for n in b.notes if n.startswith("LinkedIn posts:"))
+        return f"<article><h2>No comments to write today</h2>{problems or '<p>None of the posts it found were worth a comment.</p>'}</article>"
     out = ['<p class="soft">Each draft was written for the exact post it links to. Read the post, then put the comment in your own words.</p>']
     for c in b.comments:
         drafts = "".join(f'<div class="draft"><p>{e(d)}</p><button class="btn" data-copy>Copy</button></div>' for d in c.drafts)
