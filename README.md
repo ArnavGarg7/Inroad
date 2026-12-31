@@ -56,3 +56,7 @@ Inroad does not browse, scrape or post on LinkedIn, because LinkedIn's rules don
 ## Tests
 
 Use **Terminal > Run Task > Run the tests**, or `python -m pytest -q`. They need no internet and no key.
+
+## License
+
+The code is under the [MIT License](LICENSE).
